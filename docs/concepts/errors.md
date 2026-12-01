@@ -1,8 +1,8 @@
 # Errors
 
-A failure is recorded on the unit that failed. Before the store there is no
-unit yet, so a failure there is refused back to the sending side instead, and
-counted. This page covers both, and what Retry and Defer do about the first.
+A failure is recorded on the unit that failed. Before the store there is no unit
+yet, so a failure there is refused back to the sending side instead, and
+counted. An operator answers a failed unit with Retry or Defer.
 
 ## A failed unit
 
@@ -16,18 +16,18 @@ A unit that fails ends at `status = error`, with three fields beside it:
 
 The dashboard groups failures by step and by kind, `ctx.units.find` returns
 them as `errorStep`, `errorKind` and `errorMessage`, and the `error` webhook
-event carries them. A step's name is the one it was given with `defineStep`, or
-its function's name, or its position, such as `#3` — see
-[Pipelines](pipelines.md#steps).
+event carries them. The name of a step is the one it was given with `defineStep`, or
+its function's name, or its position, such as `#3`. See
+[`defineStep`](../reference/steps.md#definestep).
 
 ## How a step fails a unit
 
-After the store, what a step throws is classified:
+After the store, the engine classifies what a step throws:
 
 - **A `domainError` is permanent.** The unit ends at `error` at once, with the
   error's kind.
 - **A system's error follows its kind.** A call through a `defineSystem` handle
-  that fails with `system/…_unreachable` — no answer, a timeout, a 5xx — is
+  that fails with `system/…_unreachable` (no answer, a timeout, a 5xx) is
   transient, as below. One that fails with `system/…_rejected`, or another of
   its variants, is permanent, as a `domainError` is. See
   [Systems](systems.md#errors).
@@ -37,7 +37,7 @@ After the store, what a step throws is classified:
   with `engine/attempts_exhausted` and the last error's message, after that
   error's kind when it had one: `system/aidbox_unreachable: …`.
 
-A throw fails only the unit of the row it was thrown for. A throw from the step
+A throw fails only the unit of the row it was thrown for. Throwing from the step
 function itself, outside the `Batch` methods, fails every unit of the take.
 
 ```ts
@@ -51,14 +51,14 @@ function domainError(group: ErrorGroup, kind: string, message: string): Error;
 ```
 
 The result is an `Error` whose `name` is `"InterboxException"` and whose
-`kind` is `"<group>/<kind>"` — here `unsupported/message_type`. The engine
-recognises it by that `name`, not with `instanceof`, because your bundle and
-the engine may load different copies of the SDK.
+`kind` is `"<group>/<kind>"`, here `unsupported/message_type`. The engine
+recognises it by that `name`, because your bundle and the engine may load
+different copies of the SDK, and `instanceof` fails across copies.
 
 Throw a `domainError` for anything the step can anticipate: a message that will
 fail the same way however often it is retried. A plain `throw` spends five
-attempts and about a minute before the unit fails, and then says only
-`engine/attempts_exhausted`.
+attempts and about a minute before the unit fails, and the unit then ends at
+`engine/attempts_exhausted`, with no kind of its own to filter on.
 
 ### Groups
 
@@ -96,18 +96,18 @@ pipelines.
 | `unsupported` | a valid message the pipeline has no mapping for |
 | `source` | kept from 1.x, where a parser that threw was blamed with it; the SDK's steps do not use it |
 | `mapper` | the mapping produced something it must not, such as a resource with no `resourceType` or `id` |
-| `system` | a read a step made against an external system failed — the message is fine |
-| `sender` | a write to the destination failed — the message is fine |
-| `internal` | an invariant broke — a bug, not bad data |
+| `system` | a read a step made against an external system failed; the message is fine |
+| `sender` | a write to the destination failed; the message is fine |
+| `internal` | an invariant broke: a bug, not bad data |
 
-`system` and `sender` name the direction rather than a fault in the data. A
-workspace that reads Aidbox from a step and writes Aidbox through the sender
-can see `system/aidbox_rejected` and `sender/aidbox_rejected`: the same words
-for opposite directions, which only the group tells apart. An Aidbox that is
-down shows differently on each side. The sender ends its units at
-`sender/aidbox_unreachable` once its tries are spent. The step's units are tried
-again and end at `engine/attempts_exhausted`, with a message that begins
-`system/aidbox_unreachable: `.
+`system` and `sender` name the direction of the call, and say nothing about a
+fault in the data. A workspace that reads Aidbox from a step and writes Aidbox
+through the sender can see `system/aidbox_rejected` and
+`sender/aidbox_rejected`: the same words for opposite directions, which only the
+group tells apart. An Aidbox that is down shows differently on each side. The
+sender ends its units at `sender/aidbox_unreachable` once its tries are spent.
+Units of the step are tried again and end at `engine/attempts_exhausted`, with a
+message that begins `system/aidbox_unreachable: `.
 
 The SDK's own steps raise these kinds:
 
@@ -130,22 +130,23 @@ Some failures come from the engine, not from your code. Their kinds start with
 | `engine/step_timeout` | the step running, or `engine` | the take's steps passed their 60-second deadline, or the unit's lease kept running out because its worker died, a fifth time |
 | `engine/codec_mismatch` | `store`, or the last step | the stored value is in another codec's column, after a codec change; or an item does not fit the store of the pipeline a bridge hands it to |
 | `engine/store_missing` | `store` | the unit has no stored value |
+| `engine/undecodable` | `engine` | an MLLP frame's bytes were not valid for the character set in effect, or MSH-18 named one that cannot be decoded. The frame was answered `AA` and stored decoded as windows-1252, and no step after the store has run on it. Retry runs them on that text |
 | `engine/item_unserializable` | the last step | an item or its meta cannot be stored as JSON |
 | `engine/write_failed` | `engine` | Postgres refused to write the unit's result, or its staged outputs could not be copied: Postgres refused a part as data, or a part could not be read back |
-| `engine/copy_incomplete` | `engine` | the unit came from a staged copy, of a large input or of a unit's outputs through a bridge, that stopped part-way: Postgres refused a part as data, or a part could not be read back. Retry refuses the unit; deliver it again as a new delivery or under a new name (an identical re-upload to S3 keeps its ETag and is skipped as already read) |
+| `engine/copy_incomplete` | `engine` | the unit came from a staged copy, of a large input or of a unit's outputs through a bridge, that stopped part-way: Postgres refused a part as data, or a part could not be read back. Retry refuses the unit. Deliver it again as a new delivery or under a new name (an identical re-upload to S3 keeps its ETag and is skipped as already read) |
 
 ### Failures at the sender
 
 The sender fails a unit when it rejects one of the unit's items, or when an
 item has used up its tries: `error_step` is `sender`, and the kind is the
 rejection's or the last try's, such as `sender/aidbox_rejected` or
-`sender/aidbox_unreachable`. An item that waits — for a reference, say — never
-fails its unit. See [Sender outcomes](stages.md#sender-outcomes).
+`sender/aidbox_unreachable`. An item that is waiting, for a reference for
+example, never fails its unit. See [Sender outcomes](stages.md#sender-outcomes).
 
 ## Retry and Defer
 
 An operator acts on failed units from the dashboard, or from a script through
-`retryUnits` and `deferUnits` in the [admin library](../ops/admin-scripts.md).
+`retryUnits` and `deferUnits` in the [admin library](../operate/admin-scripts.md).
 
 **Retry** takes a unit at `error`, `deferred` or `sent` back to the store: its
 status returns to `received`, its error fields and its `_skipped` counts are
@@ -161,53 +162,52 @@ the errors to look at. A deferred unit can still be retried.
 
 Neither touches a unit the engine is working on:
 
-- a unit in another status is left unchanged, reported with its `status`;
-- a unit another transaction holds at that moment is `busy`;
-- a unit with an item still being sent is `item_in_flight`;
-- a unit still holding waiting items after Retry has deleted 10,000 across all the units of the call is `items_left`: the sender drops the rest;
-- a unit at `engine/copy_incomplete` is `incomplete_input` for Retry, as retrying it alone would send part of an input; deliver it again as a new delivery or under a new name. Defer still takes it;
-- an id that is not a unit of that pipeline is `not_found`.
+- another status: the unit is left unchanged and reported with its `status`
+- `busy`: another transaction holds the unit at that moment
+- `item_in_flight`: an item of the unit is still being sent
+- `items_left`: the unit still holds waiting items after Retry has deleted 10,000 across all the units of the call, and the sender drops the rest
+- `incomplete_input`: for Retry only, the unit is at `engine/copy_incomplete`, and retrying it alone would send part of an input. Deliver it again as a new delivery or under a new name. Defer still takes it
+- `not_found`: the id is not a unit of that pipeline
 
 Run the action again once the engine has moved on. A `skipped` unit cannot be
 retried.
 
 Each action is a status change, and emits its webhook event: `received` for a
-Retry, `deferred` for a Defer — see [Webhooks](webhooks.md#operator-actions).
-The dashboard side of both is in [Operating Pipelines](../ops/operating.md).
+Retry, `deferred` for a Defer. See [Webhooks](../guides/webhooks.md#operator-actions).
+The dashboard side of both is in [Operating pipelines](../operate/operating.md).
 
 ## Refusals before the store
 
 A failure before the store leaves no unit and stores nothing. The input is
 refused, and the sending side is expected to send it again:
 
-- MLLP answers `AE`, with the reason;
+- MLLP answers `AE`, with the reason
 - the webhook source answers `500` with a fixed text, `413` for a body over
-  its `maxBytes`, or `401` for a request without its secret;
-- an MLLP frame over `maxBytes` closes the connection.
+  its `maxBytes`, or `401` for a request without its secret
+- an MLLP frame over `maxBytes` closes the connection
 
 A permanently broken input is therefore refused every time it is resent. To
 keep a bad input instead, skip it: a `skip()` before the store records a
 `skipped` unit with its reason and attributes, and the input is acknowledged.
 
 The engine counts refusals per pipeline, with the code of the last reason and
-its time — never the text of the input or of its error:
+its time, and never the text of the input or of its error:
 
 | code | the input was refused because |
 |---|---|
 | `too_large` | an MLLP frame or a request body was over the source's `maxBytes` |
-| `undecodable` | an MLLP frame's bytes were not valid for the character set in effect, or MSH-18 named one that cannot be decoded |
 | `unauthorized` | a request to a webhook source with a `secret` did not carry it |
 | `store_misfit` | a row did not fit the store's codec |
-| `source_error` | the source's own read mark or state write for the input could not be stored; MLLP and webhook sources never raise it |
+| `source_error` | the source's own read mark or state write for the input could not be stored. MLLP and webhook sources never raise it |
 | `copy_pending` | an earlier input's staged rows are not all copied yet, so this input waits; the source retries |
 | `step_error` | a step before the store threw, or asked for `notReady` |
-| `not_ready` | a step before the store found a [reference lookup](../reference/steps.md#reference-lookups-definelookup-and-ctxlookup) not ready, or threw `NotReady` |
+| `not_ready` | a step before the store found a [reference lookup](../reference/step-context.md#reference-lookups-definelookup-and-ctxlookup) not ready, or threw `NotReady` |
 | `timeout` | the input's deadline passed, in a step or in a statement Postgres cancelled at it |
 | `db_error` | Postgres refused the input, or could not be reached |
 
-An input abandoned before its commit — by a stop, or by a client that
-disconnected — is not a refusal and is not counted. Each engine instance keeps
+An input abandoned before its commit, by a stop or by a client that
+disconnected, is not a refusal and is not counted. Each engine instance keeps
 its counts in memory and reports them with its heartbeat, so a restart starts
-from zero. The dashboard shows them per pipeline, which tells a channel whose
-every input is refused apart from one that went quiet; see
-[Operating Pipelines](../ops/operating.md).
+from zero. The dashboard shows them per pipeline, so you can tell a channel
+whose every input is refused from one that went quiet. See
+[Operating pipelines](../operate/operating.md).

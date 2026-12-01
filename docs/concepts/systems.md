@@ -1,20 +1,19 @@
-# Systems: calling an external API from a step
+# Systems
 
-A **system** is an API a step calls while doing its own work — a FHIR server it
-reads a patient from, say. It is not a step: nothing flows through it, and it
-appears nowhere in a pipeline.
+A **system** is an API a step calls while doing its own work, such as a FHIR
+server it reads a patient from. Nothing flows through a system, and it appears
+nowhere in a pipeline.
 
-This exists because a step can otherwise reach only what its context offers
-beyond its input: terminology, and its pipeline's own state and units.
-Everything else about a message has to already be in the message. An ADT
-carries an MRN; the resource you want may need demographics, coverage, or an
-identifier the EHR assigns — and the sender, which runs after the steps, only
-delivers.
+Without systems, a step can reach only its input and what its context offers:
+terminology, and its pipeline's own state and units. Everything else about a
+message has to be in the message already. An ADT carries an MRN, but the
+resource you want may need demographics, coverage or an identifier the EHR
+assigns. The sender runs after the steps and only delivers.
 
 ## Declaring one
 
-A system is declared **anywhere in the workspace**, not on a pipeline, and used by
-importing the handle `defineSystem` returns:
+You declare a system anywhere in the workspace, and use it by importing the
+handle `defineSystem` returns:
 
 ```ts
 // src/systems/ehr.ts
@@ -34,10 +33,10 @@ export const ehr = defineSystem(fhirSystem, {
 });
 ```
 
-Not on a pipeline: the system a step uses is the one it imports, and the steps of
-any pipeline may import it. A workspace that declares systems exports
-`SystemRegistry` from its `src/index.ts` beside `ChainRegistry`, so the engine
-can bind them:
+A system belongs to no pipeline: the system a step uses is the one it imports,
+and the steps of any pipeline may import it. A workspace that declares systems
+exports `SystemRegistry` from its `src/index.ts` beside `ChainRegistry`, so the
+engine can bind them:
 
 ```ts
 export { ChainRegistry } from "@health-samurai/interbox/chain";
@@ -53,7 +52,7 @@ so pick something an operator will recognise in an error queue.
 ## The four connectors
 
 All four speak base FHIR R4 over the same client. They differ in what has been
-**tested**, and in which credentials they accept.
+tested, and in which credentials they accept.
 
 | descriptor | what it claims |
 |---|---|
@@ -62,28 +61,27 @@ All four speak base FHIR R4 over the same client. They differ in what has been
 | `epicSystem` | tested against Epic's R4 sandbox |
 | `paragonSystem` | for Paragon; not yet exercised against a live endpoint |
 
-`fhirSystem` is the one to reach for when your vendor is not on the list. It is
-not a lesser client — it is the same client — and everything below holds for it:
+Use `fhirSystem` when your vendor is not on the list. It is the same client as
+the others, and everything below holds for it:
 
 - a path that resolves outside the configured FHIR base is refused
 - a `next` link from a response body must share the base's origin, because it
   arrives in data and following it unchecked would send your token wherever that
   data points
-- a `POST` may only address a `$operation` path; a POST to a bare resource path is
-  a create, and systems do not write
+- a `POST` may only address a `$operation` path (see [Reads only](#reads-only))
 - redirects are not followed, so a gateway answering `302 → /login` classifies as
   the transient status it is instead of becoming an opaque HTML `200`
 - every call has a deadline, so a hung socket fails the call instead of holding
   up the step until the engine gives up on it
 
-What `fhirSystem` does **not** promise is capability: that a given call is the
-right shape for your server, that an operation exists there, or that its error
-codes mean what we assume. That is the whole of the difference.
+`fhirSystem` makes no promise of capability. It does not promise that a given
+call is the right shape for your server, that an operation exists there, or that
+its error codes mean what we assume. That is the whole of the difference.
 
-### What has actually been called
+### What has been called
 
-Support is recorded per method, and it changes no behaviour — nothing throws,
-nothing is blocked. It tells you where you are on tested ground.
+Support is recorded per method and changes no behaviour: nothing throws and
+nothing is blocked. It tells you which methods have been tested.
 
 | method | `fhirSystem` | `aidboxSystem` | `epicSystem` | `paragonSystem` |
 |---|---|---|---|---|
@@ -95,16 +93,15 @@ nothing is blocked. It tells you where you are on tested ground.
 | `operation` | unknown | supported | supported | unknown |
 | `matchPatient` | unknown | **unsupported** | supported | unknown |
 
-`unknown` means nobody has called it. It says something about us rather than about
-your server — a method sitting there may work perfectly. `unsupported` means the
-opposite: it was called and the vendor does not implement it.
+`unknown` means nobody has called the method, and says nothing about your server:
+it may work perfectly. `unsupported` means it was called and the vendor does not
+implement it.
 
-Whether *your* deployment exposes what a `supported` method reaches is a separate
+Whether your deployment exposes what a `supported` method reaches is a separate
 question no table can answer. Access is usually set by your app registration, and
 two sites on the same product routinely differ.
 
-The same facts are importable, if you would rather branch on them than read a
-table:
+The same facts are importable, for code that branches on them:
 
 ```ts
 import { EPIC_SUPPORT } from "@health-samurai/interbox/builtins";
@@ -113,20 +110,19 @@ EPIC_SUPPORT.matchPatient; // "supported"
 
 ## Reads only
 
-Every method is a read, and that is a contract rather than an omission.
+Every method is a read, by contract.
 
-Steps run again: a **Retry** runs every step after the store again, and a step
+Steps run again. A **Retry** runs every step after the store again, and a step
 before the store runs again whenever the sending side resends its input. A read
-is idempotent under that; a write is not. So there is no `request(method, …)`,
-and the single `POST` on the surface can only address a `$operation` path — a
-POST to a bare resource path would be a create, and the client refuses to
-compose one.
+is idempotent under that, and a write is not. So there is no `request(method, …)`,
+and the single `POST` in the API can only address a `$operation` path. A POST to
+a bare resource path would be a create, and the client refuses to compose one.
 
 Writes belong in a sender.
 
 ## Calling one from a step
 
-Use `mapAll`, and return failures **in their slot** rather than throwing:
+Use `mapAll`, and return a failure in its row's slot instead of throwing it:
 
 ```ts
 import { domainError, mapWithConcurrency } from "@health-samurai/interbox";
@@ -154,60 +150,60 @@ export const withPatient = defineStep("with-patient", (msgs: Batch<HL7v2Message>
 ```
 
 Fan-out is yours: the client neither queues nor schedules, so the number of
-concurrent calls is the number you pass to `mapWithConcurrency`, which answers a
+concurrent calls is the number you pass to `mapWithConcurrency`. It answers a
 failed call with its `Error` in that row's place. An `Error` returned in a row's
-place fails only that row's unit, and is classified like a throw: a
-`domainError`, or a system's `_rejected` error or one of its variants, ends the
-unit at `error` at once with its kind; a system's `_unreachable` error, or any
-other `Error`, is tried again (see [Errors](#errors)). A throw out of `mapAll`
-fails every unit in the call.
+place fails only that row's unit and is classified like a throw. A `domainError`,
+or a system's `_rejected` error or one of its variants, ends the unit at `error`
+at once with its kind. A system's `_unreachable` error, or any other `Error`, is
+tried again (see [Errors](#errors)). A throw out of `mapAll` fails every unit in
+the call.
 
-Two things that bite:
+Two pitfalls:
 
-**A search that matches nothing is not an error.** It is an empty `resources`, and
-if you do not check it you will build a resource with no patient link and no
-failure recorded anywhere. That is the quietest bug available here. The same goes
-for more than one match — a `SearchPage` is returned rather than a single resource
-precisely so the client does not decide patient identity on your behalf.
+**A search that matches nothing is not an error.** It is an empty `resources`. If
+you do not check it, you build a resource with no patient link and no failure
+recorded anywhere. The same goes for more than one match: the client returns a
+`SearchPage` instead of a single resource so that it does not decide patient
+identity for you.
 
 **Calling a system couples your throughput to theirs.** One call per message
 against a rate-limited API caps the pipeline at that rate, and a faster feed grows
 a backlog with no error and no event, because a backlog is not a failure. Dedupe
-where you can — a hundred messages about one patient should not spend a hundred
+where you can: a hundred messages about one patient should not spend a hundred
 requests.
 
-### The ceiling, and it is a real one
+### The take's deadline
 
-After the store, a step's calls run inside the **take's deadline**: 60 seconds
-for all the work on a take of up to the store's `batch` units, **100** by
-default. So the worst case is arithmetic:
+After the store, a step's calls run inside the take's deadline: 60 seconds for
+all the work on a take of up to the store's `batch` units, 100 by default. The
+time a take needs in the worst case is:
 
-```
+```text
 time the take needs  ≈  ceil(batch / concurrency) × timeoutMs
 ```
 
 At the default `timeoutMs` of 10s and a concurrency of 4, a take where every call
-times out needs **over four minutes**, far past its deadline. The engine stops
+times out needs over four minutes, far past its deadline. The engine stops
 waiting at 60 seconds: every unit of the take counts a failed attempt and is
 taken alone from then on, and a unit that keeps failing ends at `error` with
 `engine/step_timeout` after five attempts.
 
-So set both knobs deliberately, and the store's `batch` with them.
+Set the timeout, the concurrency and the store's `batch` together.
 `timeoutMs: 3_000` with a concurrency of 8 bounds a take of 100 to about 40
 seconds. Prefer one batched call over one call per message wherever the API
 allows it.
 
 Before the store, a step's calls run inside the transaction that stores the
 input, and the sending side waits for its answer until they finish. A slow call
-there can make the sender give up and resend; keep such calls short, or make
+there can make the sending system give up and resend, so keep such calls short or make
 them after the store.
 
 ## Configuration
 
-`fhirBaseUrl` and `tokenUrl` are **required on every connector**. There are no
-endpoint defaults, on purpose: a default would mean a workspace that forgot one
-still starts, authenticates somewhere, and returns data from the wrong place —
-which is worse than refusing to load, because it looks like it worked.
+`fhirBaseUrl` and `tokenUrl` are required on every connector. There are no
+endpoint defaults, on purpose: with a default, a workspace that forgot one would
+still start, authenticate somewhere and return data from the wrong place. That is
+worse than refusing to load, because it looks like it worked.
 
 A missing or malformed system config fails the workspace load, not the message.
 
@@ -216,7 +212,7 @@ its vendor issues:
 
 | `kind` | fields | reaches a token endpoint? |
 |---|---|---|
-| `basic` | `user`, `password` | no — the header is the credential |
+| `basic` | `user`, `password` | no, the header is the credential |
 | `bearer` | `token` | no |
 | `client-secret` | `clientId`, `clientSecret` | yes, OAuth2 `client_credentials` |
 | `jwt-assertion` | `clientId`, `privateKey`, `alg?`, `kid?` | yes, signed JWT assertion |
@@ -227,15 +223,15 @@ it for a single uploaded certificate.
 
 ## Errors
 
-A failed call classifies itself in its error's kind. The group is `system`, the
-specific names the connector — `system/epic_unreachable`,
-`system/aidbox_rejected` — so a read that failed is never confused with a write
-that failed, which is `sender/…`. See [errors](./errors.md).
+A failed call classifies itself in its error's kind. The group is `system` and
+the specific part names the connector, as in `system/epic_unreachable` and
+`system/aidbox_rejected`. A failed read is therefore never confused with a failed
+write, which is `sender/…`. See [Errors](errors.md).
 
-Whether the kind says `_unreachable` or `_rejected` is decided on the same status
-rule the senders use: 5xx, 408, 425, 429 and 3xx are `_unreachable`; everything
-else is `_rejected` or one of its variants. A call that never got an answer at
-all — DNS, refused connection, TLS — is `_unreachable` too.
+The same status rule as the senders decides between `_unreachable` and
+`_rejected`. 5xx, 408, 425, 429 and 3xx are `_unreachable`, and everything else
+is `_rejected` or one of its variants. A call that never got an answer, such as a
+DNS failure, a refused connection or a TLS failure, is `_unreachable` too.
 
 After the store, a step that lets the error through fails its unit by that kind:
 
@@ -247,10 +243,10 @@ After the store, a step that lets the error through fails its unit by that kind:
   `error` at once with that kind, as after a `domainError`, and is not tried
   again on its own.
 
-A step that turns the system's answer into a failure of its own — no patient
-found, or more than one — throws a `domainError`, and its unit ends at `error`
-at once with that error's kind. Before the store, the input is refused, as any
-throw there refuses it.
+A step that turns the system's answer into a failure of its own, such as no
+patient found or more than one, throws a `domainError`, and its unit ends at
+`error` at once with that error's kind. Before the store, the input is refused,
+as any throw there refuses it.
 
 A system that stays down past the fifth attempt leaves its units at
 `engine/attempts_exhausted`. Once it is back, filter the Units page on that
@@ -261,34 +257,34 @@ carried into the message. Read them: they are usually the answer.
 
 ## Epic specifics
 
-`epicSystem` carries rules measured against Epic's own API rather than inferred
-from the specification.
+`epicSystem` carries rules measured against Epic's own API and not inferred from
+the specification.
 
-**`matchPatient` needs Epic's "3+1".** First and last name, legal sex, date of
-birth, **and** at least one further identifier — an address, an email, a phone, or
-an identifier. A phone must carry a `use` (`home`, `work`, `mobile`, …); Epic
-rejects one without it whatever the number's format, and the type enforces this so
-it is a compile error rather than a per-message failure.
+**`matchPatient` needs Epic's "3+1".** It takes first and last name, legal sex,
+date of birth, and at least one further identifier: an address, an email, a phone
+or an identifier. A phone must carry a `use` (`home`, `work`, `mobile`, …). Epic
+rejects one without it whatever the number's format, and the type enforces this,
+so a missing `use` is a compile error instead of a per-message failure.
 
-Send less than the 3+1 and the call is refused before it leaves, because Epic
-answers a thin query for a patient who *exists* with an error while answering the
-same query for someone who does not exist with an empty result. The refusal names
-the missing field; the alternative was a round trip that says nothing actionable.
+If you send less than the 3+1, the client refuses the call before it leaves. Epic
+answers a thin query for a patient who exists with an error, and answers the same
+query for someone who does not exist with an empty result. The refusal names the
+missing field, where a round trip would say nothing actionable.
 
-It is necessary, not sufficient: Epic can still find no certain match when the
-identifier you sent belongs to nobody.
+The 3+1 is necessary but not sufficient: Epic can still find no certain match
+when the identifier you sent belongs to nobody.
 
-**Epic's MRN is not typed `MRN`.** Select it by identifier `system`, from config —
-the OID differs per site, and matching on the type text will break at the next
+**Epic's MRN is not typed `MRN`.** Select it by identifier `system`, from config.
+The OID differs per site, and matching on the type text breaks at the next
 deployment.
 
 ```ts
 const mrn = patient.identifier?.find((i) => i.system === MRN_SYSTEM)?.value;
 ```
 
-**`matchPatient` already returns the full Patient**, identifiers and demographics
-together, so there is no second `read` to make. Use `search` when you need
-clinical data, keyed on `patient.id` — the FHIR id, not the MRN.
+**`matchPatient` already returns the full Patient.** Identifiers and demographics
+come together, so there is no second `read` to make. Use `search` when you need
+clinical data, keyed on `patient.id`, the FHIR id and not the MRN.
 
 ## Testing a step that uses a system
 
@@ -305,5 +301,4 @@ SystemRegistry.override("ehr-prod", {
 });
 ```
 
-The override is process-global, so set it and clear it around a test rather than
-leaving it standing.
+The override is process-global, so set it before a test and clear it after.

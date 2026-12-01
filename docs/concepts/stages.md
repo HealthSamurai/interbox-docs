@@ -1,10 +1,10 @@
 # Steps, store and senders
 
 A pipeline is `source → steps → store → steps → sender`. The engine owns the
-sources and runs everything; you write the steps, pick a store, and pick or
-write a sender. This page covers what each of those does and what it may rely
-on. [Pipelines](pipelines.md) covers the chain itself and the methods of a
-`Batch`.
+sources and runs everything. You write the steps, pick a store, and pick or
+write a sender, each described below with what it may rely on.
+[Pipelines](pipelines.md) covers the chain itself, and
+[Steps and batches](../reference/steps.md#batch) the methods of a `Batch`.
 
 ## Steps
 
@@ -43,30 +43,30 @@ store, as any source thread does. The router runs no workspace code.
 **Steps before the store** run on each input as it arrives, before the sending
 side gets its answer:
 
-- **Their time counts against the input's deadline,** 60 seconds, and against
+- Their time counts against the input's deadline, 60 seconds, and against
   whatever the sending side waits for an answer before it resends. Keep I/O
   here short, with timeouts of its own.
 - **They must be safe to run again.** If the engine stops before the input
   commits, nothing of it is kept: MLLP sends no answer, and the webhook source
   answers `500` or `503` (see
-  [Sources](../reference/steps.md#sources-mllpsource-and-webhooksource)). The
-  sender resends, and the steps run again.
+  [Sources](../reference/built-in-stages.md#sources-mllpsource-and-webhooksource)). The
+  sending system resends, and the steps run again.
 - **A failure is not stored.** A throw, a `notReady`, a deadline passed, or a
   row the store's codec cannot hold refuses the whole input: MLLP answers `AE`,
   the webhook source answers `500`, and nothing of the input is kept. The
   engine counts these refusals per pipeline; see
-  [Operating Pipelines](../ops/operating.md).
+  [Operating pipelines](../operate/operating.md).
 
-**Steps after the store** run on a take of stored units — up to the store's
+**Steps after the store** run on a take of stored units, up to the store's
 `batch` option, 100 by default:
 
-- **The take's units run concurrently,** so a step must not depend on the order
+- **The take's units run concurrently.** A step must not depend on the order
   of units within a take.
 - **The take has 60 seconds.** At that deadline the engine fires `ctx.signal`,
-  stops waiting, and counts an attempt for each unit of the take; from then on
+  stops waiting, and counts an attempt for each unit of the take. From then on
   each of those units is taken on its own, so one slow unit cannot hold back
   its neighbours twice.
-- **A failure acts on its unit.** A `domainError` ends the unit at `error`; any
+- **A failure acts on its unit.** A `domainError` ends the unit at `error`. Any
   other throw leaves it at the store to be tried again later. See
   [Errors](errors.md).
 - **The results commit together.** Each unit's new status, attributes and
@@ -77,8 +77,8 @@ side gets its answer:
 Use `.store(postgresStore({ codec: "json" }), { ordered: true })` when mapping
 reads state written by earlier units. Interbox maps one unit at a time, with row
 concurrency one, committing results and state before advancing.
-An explicit `batch` must be `1`. Held, delayed, leased or staged inputs block later units; retries
-keep their place, while terminal errors allow progress.
+An explicit `batch` must be `1`. Held, delayed, leased or staged inputs block later units. Retries
+keep their place, and terminal errors allow progress.
 
 Order follows stored unit IDs, not business timestamps. It applies to one pipeline
 and does not make a step's external writes transactional. Other stores retain
@@ -90,14 +90,14 @@ A step gets a `StepContext` as its second argument, and each function passed to
 a `Batch` method gets the `RowContext` of its row. The table of which context
 has what is in [Pipelines](pipelines.md#row-context-and-step-context).
 
-#### `ctx.translate` — terminology
+#### `ctx.translate`: terminology
 
 `ctx.translate(map, code)` looks a code up in one of the workspace's concept
 maps and answers the match, or `undefined`. `ctx.translateFor(context, code)`
 does the same with the map bound to a sending application and facility, and
 `ctx.conceptMapFor(context)` names that map. The engine loads the concept maps
-from the workspace checkout into every source and segment thread, and a map
-changed in the checkout is read again by the running workers.
+from the workspace checkout into every source and segment thread, and the
+running workers read a map changed in the checkout again.
 
 ```ts
 const LAB_CODES = "lab-codes";
@@ -107,7 +107,7 @@ const loincOf = defineStep("loinc-of", (codes: Batch<string>) =>
 );
 ```
 
-#### `ctx.unit` and `ctx.source` — the row's unit
+#### `ctx.unit` and `ctx.source`: the row's unit
 
 After the store, a row's context names its unit: `ctx.unit` is
 `{ id, attrs, createdAt }`, with `id` a `bigint`, and `ctx.source` is
@@ -119,10 +119,10 @@ A resource that should point back at the unit it came from can take its id from
 `provenanceId(unit)`, exported by `@health-samurai/interbox`:
 `ib-<unit id>-<creation time in base-36 milliseconds>`. Pass it `ctx.unit`
 once you have checked that it is not `undefined`, as the example in
-[Steps](../reference/steps.md#ctxsource-and-provenanceid) does. A Retry of the
+[Step context](../reference/step-context.md#ctxsource-and-provenanceid) does. A Retry of the
 unit gives the same id, so its Provenance is updated rather than duplicated.
 
-#### `ctx.state` and `defineState` — pipeline state
+#### `ctx.state` and `defineState`: pipeline state
 
 State is a small key/value store for markers, cursors and caches. You declare a
 namespace once, as a typed handle, and any step holding the handle reads and
@@ -142,21 +142,21 @@ const markLastSeen = defineStep("mark-last-seen", (msgs: Batch<HL7v2Message>, ct
 );
 ```
 
-- `get(key)` answers the value or `null`; `get(keys)` answers a `Map` that
+- `get(key)` answers the value or `null`. `get(keys)` answers a `Map` that
   leaves out the keys it did not find. `set` and `del` take one key or many.
 - State belongs to the pipeline: each pipeline has its own copy of a
   namespace, and no pipeline sees another's.
 - Writes are buffered and committed with the work they belong to: before the
   store, with the input; after it, with the take. A take abandoned at its
   deadline writes none of them. A take's writes are the take's, not one
-  unit's: they land even when the unit that made them fails.
+  unit's: they are written even when the unit that made them fails.
 
 A namespace name uses lowercase Latin letters, digits, `-` and `.`, and starts
 with a letter. Names beginning `filedrop.` or `aidbox.` are reserved for the
 state Interbox writes itself. See [Units and state](units-and-state.md) for the
 rest.
 
-#### `ctx.units` — other units of the pipeline
+#### `ctx.units`: other units of the pipeline
 
 `ctx.units.count(filter)` and `ctx.units.find(query)` read the pipeline's own
 units by attributes and status, for questions such as "the last messages for
@@ -170,30 +170,30 @@ msgs.map(async (msg, ctx) => {
 });
 ```
 
-Each attribute matches by equality, and every condition must hold. `find`
+Each attribute matches by string equality, and every condition must hold. `find`
 answers at most `limit` units, 100 by default and 1000 at most, newest first
 unless `order` is `"oldest"`. A lookup by an attribute the store declares in
-`index` reads that index; any other attribute scans the pipeline's units, and a
+`index` reads that index. Any other attribute scans the pipeline's units, and a
 lookup per row is one query per row. See [Units and state](units-and-state.md).
 
-#### `ctx.sender.queued` — what is waiting to be sent
+#### `ctx.sender.queued`: what is waiting to be sent
 
 `ctx.sender.queued(keys)` answers, for each of the keys that has an item
 waiting in this pipeline's sender queue, the meta of its newest waiting
 version. `skipUnchanged()` uses it to compare a resource with the version
 already on its way.
 
-#### `ctx.webhook` — custom events
+#### `ctx.webhook`: custom events
 
 A row function may raise an event of its own with
 `ctx.webhook("custom:<name>", payload)`. It is written with its unit's result,
-and dropped if the unit fails. See [Webhooks](webhooks.md).
+and dropped if the unit fails. See [Webhooks](../guides/webhooks.md).
 
 #### `ctx.signal`
 
 An `AbortSignal` the engine fires at the deadline of the work, and when a
 stop's grace period ends: `INTERBOX_STOP_GRACE_MS` after the stop begins, 10
-seconds by default (see [Updating the Engine](../ops/updating.md)). Pass it to
+seconds by default (see [Updating the engine](../upgrade/updating.md)). Pass it to
 anything slow, such as `fetch`.
 
 External APIs are reached through systems declared with `defineSystem`, called
@@ -212,44 +212,45 @@ The store is the one point in a pipeline where work becomes durable:
   the same transaction.
 - **The sending side is answered after it commits.** For MLLP that commit is
   the `AA`; for the webhook source, the `200`. A failure before it leaves
-  nothing behind, so the sender's resend starts clean.
+  nothing behind, so the sending system's resend starts clean.
 - **A unit's retries start from it.** An automatic retry of a unit whose step
   failed, and the operator's Retry, run the steps after the store again, on
   the stored value, with the current code. A sender that tries an item again
   sends the item as it was queued, without running the steps.
-- **It keeps what it holds.** There is no retention: the store keeps every
-  value, so a Retry always has its input.
+- **It keeps what it holds.** The store has no retention: it keeps every
+  value, so a Retry always has its input. A pipeline's `retention` covers its
+  finished sender items and stored delivery files, not the store.
 
 A pipeline has exactly one store. Its table is `interbox.store__<pipeline>`,
 with hyphens in the name turned into underscores, created by the engine when
-it first loads the pipeline. The codec picks the column a value lives in —
-`"text"` for strings such as HL7v2 or CSV, `"json"` for JSON values, `"bytes"`
-for binary — and decides at compile time what may reach the store.
+it first loads the pipeline. The codec decides at compile time what may reach the
+store and picks the column a value lives in: `"text"` for strings such as HL7v2
+or CSV, `"json"` for JSON values, `"bytes"` for binary.
 
-**What is stored** is the output of the last step before the store. Store the
+The stored value is the output of the last step before the store. Store the
 raw input, as the template does, and a Retry after a parser fix parses the
-original again; store the parsed form, and the raw input is gone. A unit
+original again. Store the parsed form, and the raw input is gone. A unit
 skipped before the store has no stored value, and cannot be retried.
 
-**Changing the codec** of a pipeline that already holds units fails those
+Changing the codec of a pipeline that already holds units fails those
 units with `engine/codec_mismatch` when they are next taken, because their
 values sit in another column.
 
-The store's options — attribute indexes, the search index and the take size —
+The store's options (attribute indexes, the search index and the take size)
 are in [Pipelines](pipelines.md#the-store-and-its-options).
 
 ## Senders
 
 `.sender()` ends the chain with one of four things: the built-in `aidbox()`, a
 sender of your own from `defineSender()`, `intoPipeline()`, which hands the
-items to another pipeline (see [Bridges](pipelines.md#bridges)), or
+items to another pipeline (see [Chaining pipelines with bridges](../guides/bridges.md)), or
 `pullSender()`, which keeps the newest version of each record for a consumer to
-poll (see [A Queue Consumers Poll](pull-senders.md)).
+poll (see [A queue consumers poll](../guides/pull-queue.md)).
 
 ### From the steps to the sender
 
 When a unit's steps finish, every row left becomes an **item** of that unit, in
-the sender's queue, and the unit becomes `processed` — in the same transaction.
+the sender's queue, and the unit becomes `processed`, in the same transaction.
 `withMeta` gives an item its `key`, its identity at the destination such as
 `Patient/123`, and any other meta the sender reads. A unit with no item left
 closes as `sent` at once.
@@ -279,12 +280,12 @@ An input becomes accepted at transaction commit. Ordering covers committed, visi
 inputs and queued outputs; IDs and creation timestamps do not record commit order.
 An uncommitted smaller ID cannot block processing. If it commits after a newer value
 was delivered, its older output may arrive last. Rejecting stale business events
-requires source versions and a destination policy; ETags alone cannot do that.
+requires source versions and a destination policy. ETags alone cannot do that.
 
 Bridges (`intoPipeline` / `fromPipeline`) preserve `order_at`, origin and correlation.
 They stage later outputs until older committed upstream mappings and copies finish,
-while mapping can continue in parallel. This can delay independent keys in that chain;
-unrelated pipelines sharing a destination have no shared ordering guarantee.
+while mapping can continue in parallel. This can delay independent keys in that chain.
+Unrelated pipelines sharing a destination have no shared ordering guarantee.
 
 Manual retries and backdated `withOrder` values order pending work only. They cannot
 undo completed writes or prove that all older source events have arrived.
@@ -362,7 +363,7 @@ of kind `sender/send_failed`.
 | wait | `wait({ kind, message })` | not an error, such as a reference not at the destination yet: tries again after `retryDelayMs`, counting nothing and with no limit |
 | rejected | `rejected({ kind, message })` | a permanent refusal: deletes the item and the unit's other waiting items that no worker holds, and ends the unit at `error` with `error_step` `sender`, the outcome's kind, and the message prefixed with the item's key |
 
-What was delivered stays delivered; a Retry of a failed unit starts again from
+What was delivered stays delivered. A Retry of a failed unit starts again from
 the store. An item answered `retry` or `wait` whose unit has meanwhile reached
 `error` or been deferred is dropped.
 
@@ -379,7 +380,7 @@ The engine also answers for `run` when it cannot:
 So return `rejected` for a refusal you know to be permanent instead of
 throwing: a throw retries every seed of the cycle. The items waiting in each
 pipeline's queue, and what each one waits for, are on the dashboard; see
-[Operating Pipelines](../ops/operating.md).
+[Operating pipelines](../operate/operating.md).
 
 ## The Aidbox sender
 
@@ -393,12 +394,12 @@ Aidbox. It goes with two steps from the same module:
   .sender(aidbox({ url: env("AIDBOX_URL"), auth: { kind: "basic", user: env("AIDBOX_CLIENT_ID", "root"), password: env("AIDBOX_CLIENT_SECRET") } }));
 ```
 
-- **`fhirItems()`** gives each resource its item key, `Type/id`, the `Type/id`
+- `fhirItems()` gives each resource its item key, `Type/id`, the `Type/id`
   references it holds, and a hash of its content. `aidbox()` accepts only its
   output, so leaving it out is a compile error. Put it after every step that
   changes the resources. A resource with no `resourceType` or `id` fails its
   unit.
-- **`skipUnchanged()`** skips, as `unchanged`, a resource identical to the
+- `skipUnchanged()` skips, as `unchanged`, a resource identical to the
   newest version of its key already waiting to be sent, or, when none is
   waiting, to the version last delivered. The units of one take do not see
   each other's versions, so a resource that changes A → B → A within one take
@@ -414,7 +415,7 @@ Aidbox. It goes with two steps from the same module:
 | `retryDelayMs` | 30 000 | delay before the next try |
 | `runTimeoutMs` | 300 000 | how long one cycle may take |
 | `validateFirst` | off | check the resources with `$validate` before sending them |
-| `versionGuard` | off | write with version conditions so a late request cannot overwrite a newer value; needs read access ([Guarded Aidbox writes](../reference/steps.md#guarded-aidbox-writes)) |
+| `versionGuard` | off | write with version conditions so a late request cannot overwrite a newer value; needs read access ([Guarded Aidbox writes](../reference/built-in-stages.md#guarded-aidbox-writes)) |
 
 `url` and the `auth` fields may be `env()` references. They are read as each
 cycle starts, so an unset variable fails that cycle and retries its seeds.
@@ -432,7 +433,7 @@ cycle starts, so an unset variable fails that cycle and retries its seeds.
    from a resource delivered before, map it as `null`: a `PATCH` removes it,
    and the first send, a `PUT`, drops nulls. A `PATCH` on a resource deleted
    in Aidbox is sent again at once as a `PUT`.
-3. **It sends batch bundles,** grouping resources that refer to each other,
+3. **It sends batch bundles.** It groups resources that refer to each other,
    and records the fingerprint of each resource Aidbox accepts.
 
 Each entry of Aidbox's answer becomes the item's outcome:
@@ -440,7 +441,7 @@ Each entry of Aidbox's answer becomes the item's outcome:
 | Aidbox answers | outcome | kind |
 |---|---|---|
 | `2xx` | sent | — |
-| a reference to a resource it does not have | wait | `sender/reference_missing`; the message names every missing reference |
+| a reference to a resource it does not have | wait | `sender/reference_missing`, and the message names every missing reference |
 | `409` with an edit conflict, or `412` | wait | `sender/edit_conflict` |
 | `5xx` | retry | `sender/aidbox_unreachable` |
 | any other refusal | rejected | `sender/aidbox_rejected` |
@@ -451,11 +452,11 @@ are Aidbox's issue type and schema, for example
 `3 errors: Patient.gender: Invalid type for the field. Expected 'code', but got 'decimal' [invalid-type, schema-id:Patient]; Patient.foo: Unrecognized property 'foo' [unknown-key]; …`.
 The list is cut at 2,000 characters, and then ends
 `… and <n> more`. A resource waits for a missing reference only when every
-error is a missing reference; one with another error as well is rejected, since
+error is a missing reference. One with another error as well is rejected, since
 the reference arriving would not fix it.
 
-A request that fails as a whole — a timeout, a network error, a redirect, a
-`5xx`, `408`, `425` or `429` — answers `retry` with `sender/aidbox_unreachable` for its
+A request that fails as a whole (a timeout, a network error, a redirect, a
+`5xx`, `408`, `425` or `429`) answers `retry` with `sender/aidbox_unreachable` for its
 items; any other `4xx`, such as `401`, answers `rejected` with
 `sender/aidbox_rejected`. The requests after a failed one in the same group are
 not sent, and their items wait with `sender/not_attempted`. With
@@ -470,14 +471,14 @@ the waiting items by kind, and a unit's page shows each item's last error,
 whose message names every missing reference.
 
 To send a resource again even though it did not change, forget its fingerprint
-and retry the unit that produces it — `forgetDelivered` and `retryUnits` in
-[Admin Scripts](../ops/admin-scripts.md).
+and retry the unit that produces it, using `forgetDelivered` and `retryUnits` (see
+[Admin scripts](../operate/admin-scripts.md)).
 
 Four environment variables tune the requests: `INTERBOX_AIDBOX_MAX_BODY_BYTES`
 (8 MiB by default), `INTERBOX_AIDBOX_MAX_ENTRIES_PER_REQUEST`,
 `INTERBOX_AIDBOX_CONCURRENCY` (4 by default) and
-`INTERBOX_AIDBOX_REQUEST_TIMEOUT_MS` (none by default; the cycle's deadline
+`INTERBOX_AIDBOX_REQUEST_TIMEOUT_MS` (none by default, and the cycle's deadline
 still stops a request that hangs). A cycle's resources are split over up to
 `INTERBOX_AIDBOX_CONCURRENCY` requests sent at the same time, about the same
-size and at least 50 resources each where the cycle allows it; resources joined
+size and at least 50 resources each where the cycle allows it. Resources joined
 by a reference stay in order.
