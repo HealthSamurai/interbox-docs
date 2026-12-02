@@ -17,7 +17,12 @@ interface MllpSourceConfig {
   host?: Str;
   maxBytes?: number;
   idleTimeoutSeconds?: number;
+  fallbackCharset?: FallbackCharset;
 }
+
+type Iso8859Part = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 15;
+type FallbackCharsetName = "ISO IR100" | `8859/${Iso8859Part}` | `ISO-8859-${Iso8859Part}` | "WINDOWS-1252" | "CP1252";
+type FallbackCharset = FallbackCharsetName | Lowercase<FallbackCharsetName>;
 
 interface WebhookSourceConfig {
   path: Str;
@@ -49,12 +54,14 @@ the next reload.
 | `host` | `0.0.0.0` | the address to listen on |
 | `maxBytes` | 16 MiB | the largest frame, in bytes, at most 64 MiB |
 | `idleTimeoutSeconds` | 300 | closes a connection that has sent nothing for this long. `0` keeps idle connections open. At most 86 400, a day |
+| `fallbackCharset` | none | the character set a frame is read in when MSH-18 names none and the frame is not valid UTF-8: a single-byte one, by its MSH-18 name in capitals or lower case, such as `"windows-1252"`. UTF-8, ASCII and multi-byte names are refused |
 
 - **Each frame is one input.** It is answered `AA` once it commits, and `AE`
   with the reason when it is refused (see [Failures](steps.md#failures)). The frames of one
   connection are answered in the order they arrived.
 - **MSH-18 picks the character set a frame is decoded by.** Only its first
-  repetition counts. A frame with no MSH-18 must be valid UTF-8. The names are
+  repetition counts. A frame with no MSH-18 is read as UTF-8, or in
+  `fallbackCharset` when it is not valid UTF-8. The names are
   those of HL7 table 0211 that map to a decoder (`ASCII`, `ISO IR6`,
   `8859/1` to `8859/9`, `8859/15`, `UNICODE`, `UNICODE UTF-8`, `GB 18030-2000`,
   `KS X 1001`, `BIG-5`, `JIS X 0202`), plus `ISO IR100`, `UTF-8`,
@@ -63,9 +70,19 @@ the next reload.
   cannot be decoded. Interbox decodes `8859/1` (and `ISO IR100`) as
   windows-1252 and `8859/9` as windows-1254, so bytes 0x80-0x9F become the
   characters of those code pages: 0x85 is `…` (U+2026).
+- **`fallbackCharset` names what a sending system that leaves MSH-18 empty
+  sends.** Some systems send single-byte text, such as `®` as the one byte
+  0xAE, and never name a character set. Set `fallbackCharset: "windows-1252"`
+  on such a feed. Interbox tries UTF-8 first, so a frame that is valid UTF-8
+  keeps its characters, and reads the others in windows-1252. A frame that the
+  fallback decodes to a C1 control character (U+0080 to U+009F), as it decodes
+  the five bytes windows-1252 leaves undefined, is not in that character set:
+  it is stored at `error` as below. A frame whose MSH-18 names a character set
+  is never read in the fallback.
 - **A frame that cannot be decoded is stored at `error`.** When MSH-18 names a
   character set that cannot be decoded, or a byte is not valid for the
-  character set in effect, Interbox decodes the frame as windows-1252. That
+  character set in effect (UTF-8 and then `fallbackCharset` when MSH-18 names
+  none), Interbox decodes the frame as windows-1252. That
   code page gives each byte its own character, so the frame's bytes can be
   recovered from the text. The text goes through the steps before the store
   like any frame, and its unit ends at `error` with `engine/undecodable`
@@ -357,6 +374,28 @@ answers it `404`, or with `versionGuard` `412`, after which the sender reads the
 resource and finds it gone. A wait has no limit: a unit whose resource waits for
 a reference that never comes stays `processed`, and is closed from the dashboard
 (see [Operating pipelines](../operate/operating.md)).
+
+To use [FHIRPath Patch](https://hl7.org/fhir/R4/fhirpatch.html), return
+`withFhirPathPatch(resource, patch)` from the mapper and pass it through
+`fhirItems()` as usual. Import `withFhirPathPatch` from
+`@health-samurai/interbox/aidbox`. The `patch` is a FHIR `Parameters` resource
+with all operations for the update, including changes to ordinary fields.
+The sender uses the original resource for validation, creation and recreation.
+Both the original resource and the patch contribute to deduplication. Use
+operations that are safe to repeat if the response to a write is lost. Finish
+processing queued updates before [rolling back](../upgrade/updating.md#rolling-back)
+to a workspace SDK version that predates FHIRPath Patch support.
+
+Pass a third argument, `withFhirPathPatch(resource, patch, mergeBefore)`, to
+preserve JSON Merge Patch semantics for fields outside the FHIRPath Patch.
+Aidbox applies `mergeBefore` first and the FHIRPath Patch second in a transaction
+for that resource. Leave fields managed by FHIRPath out of `mergeBefore`.
+
+For an extension that occurs at most once per URL, use `delete` with
+`Encounter.extension.where(url = '…')`, then `add` with path `Encounter` and
+name `extension`. This sets the extension even when the array is absent. To
+clear it, send only the `delete`. Omit both operations when the source message
+leaves the extension alone. See [FHIRPath Patch in Aidbox](https://www.health-samurai.io/docs/aidbox/api/rest-api/crud/patch#fhirpath-patch).
 
 These environment variables tune every `aidbox()` sender in the engine:
 

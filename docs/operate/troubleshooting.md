@@ -132,9 +132,9 @@ Fix the cause the message names, then use **Retry** to run the steps after the s
 
 ### Units end at `error` with `engine/undecodable`
 
-An MLLP frame was not valid for the character set its MSH-18 names, MSH-18 named a character set Interbox cannot decode, or a frame without MSH-18 was not valid UTF-8. Interbox answered `AA` and stored the frame decoded as windows-1252, so the message is kept. The `error_message` names the character set.
+An MLLP frame was not valid for the character set its MSH-18 names, MSH-18 named a character set Interbox cannot decode, or a frame without MSH-18 was not valid UTF-8 (nor valid in the source's `fallbackCharset`, when it has one). Interbox answered `AA` and stored the frame decoded as windows-1252, so the message is kept. The `error_message` names the character set.
 
-If the sending system sends windows-1252 or Latin-1, the stored text is right: use **Retry** to run the steps after the store on it. Otherwise use **Defer**, and ask the sending system to name its character set in MSH-18 and send the message again. See [`mllpSource`](../reference/built-in-stages.md#mllpsource) in Built-in sources, steps and senders.
+If the sending system sends windows-1252 or Latin-1, the stored text is right: use **Retry** to run the steps after the store on it. When that system also leaves MSH-18 empty, set `fallbackCharset: "windows-1252"` on its `mllpSource`, so Interbox reads its next frames in windows-1252 and processes them. Otherwise use **Defer**, and ask the sending system to name its character set in MSH-18 and send the message again. See [`mllpSource`](../reference/built-in-stages.md#mllpsource) in Built-in sources, steps and senders.
 
 ### Units end at `error` with a kind such as `parse/not_hl7`
 

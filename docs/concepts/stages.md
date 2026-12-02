@@ -346,10 +346,18 @@ does not deduplicate input resent after a lost MLLP acknowledgement.
 - `ctx.items.oldest(keys)` takes the oldest waiting version of other keys, for
   a sender that sends related items together, and lists the keys another
   worker holds as `busy`;
+- `ctx.items.after(keys)` gives the versions waiting after the one the run
+  holds of each key, oldest first and at most 100 in all, for a sender that
+  answers for them in the same cycle. It stops at the first version that may
+  not go out yet, and gives nothing for a key the run does not hold. Answer
+  them oldest first and stop at the first you do not finish: finishing a
+  later version while an earlier one waits sends them out of order. An engine
+  older than the SDK may not offer `after`, so check that it is defined;
 - `ctx.state(handle)` reads and writes pipeline state, committed with the
   cycle's result.
 
-`run` answers `{ items: [{ id, outcome }] }`, one entry per seed.
+`run` answers `{ items: [{ id, outcome }] }`, one entry per seed, and may
+answer for the items `ctx.items` gave it too.
 `drainFifo(seeds, send)` builds that answer for the common case: it sends the
 seeds one at a time, in id order, and turns a throw from `send` into a `retry`
 of kind `sender/send_failed`.
@@ -359,6 +367,7 @@ of kind `sender/send_failed`.
 | outcome | write it as | what the engine does |
 |---|---|---|
 | sent | `"sent"` | deletes the item. When none of the unit's items is left, the unit becomes `sent` |
+| unchanged | `"unchanged"` | not sent, because the destination already holds this content: deletes the item as for `sent`, and adds 1 to the unit's `_skipped.unchanged` |
 | retry | `retry({ kind, message })` | an error, such as a 5xx or a timeout: counts one try, and tries again after `retryDelayMs`. The try that reaches `maxRetries` rejects the item with this error |
 | wait | `wait({ kind, message })` | not an error, such as a reference not at the destination yet: tries again after `retryDelayMs`, counting nothing and with no limit |
 | rejected | `rejected({ kind, message })` | a permanent refusal: deletes the item and the unit's other waiting items that no worker holds, and ends the unit at `error` with `error_step` `sender`, the outcome's kind, and the message prefixed with the item's key |
@@ -375,7 +384,7 @@ The engine also answers for `run` when it cannot:
 | `run` is still running at `runTimeoutMs` | `retry`, kind `engine/run_timeout`, and `ctx.signal` fires |
 | a seed has no outcome in the answer | `retry`, kind `engine/no_outcome` |
 | a seed has two outcomes | `retry`, kind `engine/duplicate_outcome` |
-| an outcome is none of the four shapes above | `retry`, kind `engine/invalid_outcome` |
+| an outcome is none of the five shapes above | `retry`, kind `engine/invalid_outcome` |
 
 So return `rejected` for a refusal you know to be permanent instead of
 throwing: a throw retries every seed of the cycle. The items waiting in each
@@ -401,9 +410,11 @@ Aidbox. It goes with two steps from the same module:
   unit.
 - `skipUnchanged()` skips, as `unchanged`, a resource identical to the
   newest version of its key already waiting to be sent, or, when none is
-  waiting, to the version last delivered. The units of one take do not see
-  each other's versions, so a resource that changes A → B → A within one take
-  can end at B.
+  waiting, to the version last delivered. It skips only when its unit is
+  mapped alone: the take holds no other unit, no other unit of the pipeline
+  waits to be mapped, and none created after it has items waiting to be sent.
+  Otherwise the resource is queued, and the Aidbox sender leaves it out if it is
+  identical to the version last delivered, counted the same way.
 
 | option | default | |
 |---|---|---|
@@ -428,8 +439,9 @@ cycle starts, so an unset variable fails that cycle and retries its seeds.
    reach a key another worker holds waits, with `sender/reference_busy`.
 2. **It skips what Aidbox already has.** The sender keeps a fingerprint, the
    content hash, of every resource Aidbox accepted, in the pipeline's state.
-   A resource whose hash matches is answered `sent` without a request. One with
-   a fingerprint is sent as `PATCH`, one without as `PUT`. To remove an element
+   A resource whose hash matches is answered `unchanged` without a request, and
+   so is each identical version of it waiting after it, up to the first that
+   differs. One with a fingerprint is sent as `PATCH`, one without as `PUT`. To remove an element
    from a resource delivered before, map it as `null`: a `PATCH` removes it,
    and the first send, a `PUT`, drops nulls. A `PATCH` on a resource deleted
    in Aidbox is sent again at once as a `PUT`.

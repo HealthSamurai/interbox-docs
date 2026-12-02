@@ -72,7 +72,8 @@ the engine writes each item into the pipeline's sender queue, in the order the
   never holds two versions of one key at once, and sends them in the order of
   their units' `order_at`, then the order the units were created in.
 - **Skipped items are counted on the unit.** They appear under `attrs._skipped`,
-  as `{ "unchanged": 12 }`. A unit whose items were all skipped or filtered
+  as `{ "unchanged": 12 }`. The Aidbox sender counts the copies of a delivered
+  resource it leaves out there too. A unit whose items were all skipped or filtered
   closes `sent` at once, with nothing to send.
 - **A finished item leaves a record for a retention window.** Every item that
   leaves the sender queue keeps a summary record: its key, its resource type

@@ -264,6 +264,12 @@ expect. So:
   same-series revert), or restore the database from backup alongside it.
 - Test upgrades in staging first, especially across a major version, where the
   workspace SDK moves too.
+- Before reverting a workspace that uses `withFhirPathPatch()` to an SDK
+  without that helper, stop new input to the affected pipelines and let the
+  current sender finish delivering queued updates and retries. Resolve failed
+  items under the current SDK before replaying them. The previous SDK sends
+  queued items as ordinary resource payloads, which can replace an entire
+  array when the source message supplied only one element.
 - After a 1.x import, a 1.x image no longer sees the moved rows: going back to
   1.x means restoring the backup taken before the cutover. See
   [Upgrading from 1.x](from-1x.md#rolling-back).
