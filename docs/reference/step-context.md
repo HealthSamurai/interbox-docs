@@ -411,8 +411,10 @@ interface ConceptMapMatch {
 ```
 
 The lookups read the concept maps under `src/terminology/concept-maps/` in the
-workspace. `translate` looks a code up in the map with that id. `undefined`
-means the map has no entry for the code, or there is no such map.
+workspace. On a `clone` deployment a map's
+[live edit](../operate/dashboard.md#approving-a-code), when one acts, is read in
+place of its file. `translate` looks a code up in the map with that id.
+`undefined` means the map has no entry for the code, or there is no such map.
 `translateFor` looks it up in the map bound to a sender's context, and
 `conceptMapFor` names that map: the bound one, or, when none is bound, a name
 derived from the context, `hl7v2-<application>-<facility>-<type>`. A lookup

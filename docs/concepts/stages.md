@@ -97,7 +97,10 @@ maps and answers the match, or `undefined`. `ctx.translateFor(context, code)`
 does the same with the map bound to a sending application and facility, and
 `ctx.conceptMapFor(context)` names that map. The engine loads the concept maps
 from the workspace checkout into every source and segment thread, and the
-running workers read a map changed in the checkout again.
+running workers read a map changed in the checkout again. On a `clone`
+deployment, when a map has a
+[live edit](../operate/dashboard.md#approving-a-code) that acts, the workers
+read the live edit in place of the map's file.
 
 ```ts
 const LAB_CODES = "lab-codes";

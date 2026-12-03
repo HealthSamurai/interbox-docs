@@ -9,6 +9,53 @@ Each release ships the engine image and the SDK under one version.
 
 ## December 2026
 
+### 2.6.0
+
+_3 December 2026_
+
+**Upgrade notes**
+
+* Set `INTERBOX_CONCEPT_MAP_EDITS_ENABLED=false` on the workspace service before the new version runs if the Code mappings page should stay read-only. Edits are on by default, so every signed-in user can change concept maps and push them to git, at every `INTERBOX_WORKSPACE_ACCESS` level including `read` ([Upgrading from 2.5.5 or older](upgrade/updating.md#upgrading-from-255-or-older)).
+* Check the workspace's concept maps before you upgrade. A concept-map file whose `group`, `element` or `target` is not a list of objects no longer loads.
+* Push live edits to git before you roll the image back to 2.5.5 or older, and in `pr` mode merge the pull request too. An older image runs every live-edited map as git has it, and gives no warning ([Rolling back](upgrade/updating.md#rolling-back)).
+* Retry by hand the units that were already at `error` on `code/unmapped_observation_code` before the upgrade. Interbox does not retry them when their code is approved. `interbox assistant errors triage` lists the ones whose code now resolves ([Retrying the waiting units](operate/dashboard.md#retrying-the-waiting-units)).
+
+**Features**
+
+* **[Live edits of concept maps](operate/dashboard.md#approving-a-code)**: on a `clone` deployment, Approve on the Code mappings page stores the mapping as a live edit. The live edit acts on every replica at once, with no new build.
+* **[Push to git](operate/dashboard.md#pushing-live-edits-to-git)**: the Code mappings page writes the live edits to the workspace repository. By default it rebuilds a `terminology/<ref>` branch for a pull request, and with `INTERBOX_CONCEPT_MAP_PUSH_MODE=direct` it pushes onto the base branch. `INTERBOX_CONCEPT_MAP_PUSH_BASE` and `INTERBOX_CONCEPT_MAP_PUSH_BRANCH` set the branches. The workspace key needs write access.
+* **[Settling a live edit](operate/dashboard.md#settling-a-live-edit)**: when a new build changes a live-edited map, the page marks the map *diverged*. **Keep**, **Take git** and **Discard** decide which version acts.
+* **[Editing a map](operate/dashboard.md#editing-a-map)**: the dashboard and API add, change and delete single entries, and replace, create or delete a whole concept map. An entry can record a code as `unmatched`.
+* **[Retrying the waiting units](operate/dashboard.md#retrying-the-waiting-units)**: the active replica retries the units at `error` on an unmapped code once a new build or live edit maps that code.
+* **[Assistant suggestions](operate/dashboard.md#approving-a-code)**: in `clone` mode, a code the dashboard assistant approves is stored as a suggested edit. The suggestion acts only after a person approves the code.
+* **[Reading and writing XML](reference/built-in-stages.md#xml-xmlreader-and-readxml)**: the new `@health-samurai/interbox/xml` module adds the `xmlReader()` step and `readXml()`, which read C-CDA, CDA or any other XML with XPath 1.0. It also adds the `xmlWriter()` step and `writeXml()`, which build XML documents with `xmlElement()` ([Writing XML](reference/built-in-stages.md#writing-xml-xmlwriter-and-writexml)).
+* **[XML and C-CDA in the unit inspector](operate/dashboard.md)**: a unit holding a C-CDA document gets **Sections**, **Document** and **XML** tabs, and other XML gets an **XML** tab with a tree and raw view. Picking an element shows its XPath.
+* **[C-CDA reference](operate/dashboard.md)**: **Reference** has a C-CDA side next to HL7v2, with a switch in the page header. The dashboard assistant can look up C-CDA templates.
+
+**Improvements**
+
+* Interbox refuses to load a workspace that has two MLLP sources on the same `host` and `port`, and the error names both pipelines. Sources on port `0` still load together ([Built-in sources, steps and senders](reference/built-in-stages.md#sources-mllpsource-and-webhooksource)).
+* Interbox merges the free-text search index's pending entries in the background every second, so a write that a sending system waits on no longer pays for the merge ([System requirements](deploy/requirements.md)).
+
+**Bug fixes**
+
+* Fixed the Aidbox sender writing a resource before the resource its relative `url` names, such as a DocumentReference before the `Binary` in its `Attachment.url`. Interbox now writes the named resource in an earlier request. If Aidbox does not store it, the resource that names it waits as `sender/reference_missing` ([Aidbox](reference/built-in-stages.md#aidbox-fhiritems-skipunchanged-and-aidbox)).
+
+### 2.5.5
+
+_2 December 2026_
+
+**Features**
+
+* **[FHIRPath Patch](reference/built-in-stages.md)** support in `aidbox()` lets mappers use `withFhirPathPatch()` to update selected elements, such as one extension in an array.
+* **[MLLP fallback character set](reference/built-in-stages.md)** support lets you set `fallbackCharset` on `mllpSource` to accept single-byte text from sending systems that leave `MSH-18` empty. Interbox uses the fallback when a frame is invalid UTF-8.
+* **[Sender queue access](concepts/stages.md)** lets custom senders use `ctx.items.after(keys)` to handle later queued versions in the same cycle and return `"unchanged"` for items the destination already holds.
+
+**Bug fixes**
+
+* Fixed the Aidbox sender taking extra cycles to clear queued copies of a delivered resource and failing to count those copies as unchanged. This also fixes `skipUnchanged()` dropping the final version when a resource changes from A to B and back to A in one mapping batch. [Steps, store and senders](concepts/stages.md)
+* Fixed Interbox missing reload requests made during startup before it began listening for them.
+
 ### 2.5.4
 
 _1 December 2026_

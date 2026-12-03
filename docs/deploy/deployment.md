@@ -181,9 +181,11 @@ main service to its address.
   when the parked pipelines change, for example after you set a missing
   variable and restart the service.
 - **Its routes.** Every replica's API forwards the Repository screen, workspace
-  actions, the workspace UI, concept maps, unmapped codes and the assistant to
-  the workspace service at `INTERBOX_WORKSPACE_SERVICE_URL`. Without that
-  variable these routes answer `404` and the dashboard shows no assistant.
+  actions, the workspace UI, changes to concept maps and the assistant to the
+  workspace service at `INTERBOX_WORKSPACE_SERVICE_URL`, and in `clone` mode
+  answers reads of the concept maps and the unmapped-code queue itself. Without
+  that variable the forwarded routes answer `404` and the dashboard shows no
+  assistant.
   While the workspace service cannot be reached they answer `503`, and the
   Repository screen says the workspace service is unavailable. The running
   build shows either way.
@@ -238,7 +240,9 @@ engine works, so they are documented here and not in the chart:
   carry it. The LoadBalancer is meant to be private, reached over a VPN or
   VNet. Pin its IP: a dynamic address can change on reinstall and break the
   firewall and VPN rules the sending hospital built around it. This stable
-  address is the one networking detail to agree with DevOps up front.
+  address is the one networking detail to agree with DevOps up front. A
+  workspace with several MLLP sources uses one port of that LoadBalancer for
+  each: list them in the chart's `tcp.ports` before the first install.
 - **The dashboard is internal-only.** It is a `ClusterIP`. Reach it with a
   port-forward, or an internal ingress class for a stable hostname. Never
   expose it publicly.

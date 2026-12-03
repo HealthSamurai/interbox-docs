@@ -32,7 +32,10 @@ Four things drive the numbers in the tables:
    text. That index makes the dashboard's free-text search fast, and it is
    the most expensive index to maintain: every status change of a unit writes
    new index entries for its whole search text, and a unit is written at the
-   store and again at each later status, typically `processed` and `sent`. It
+   store and again at each later status, typically `processed` and `sent`. New
+   entries wait in the index's pending list, and the engine that holds the
+   active lease merges that list into the index every second, so a write that
+   a sending system waits on does not pay for the merge. It
    also needs an SSD. A pipeline without `search` pays none of this. Each
    attribute declared in `index` is a plain btree index, far cheaper.
 3. **Autovacuum runs hot on purpose.** The units waiting at the store, the items

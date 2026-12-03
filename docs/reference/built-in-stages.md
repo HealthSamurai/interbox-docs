@@ -1,7 +1,7 @@
 # Built-in sources, steps and senders
 
-Reference for the SDK's MLLP and webhook sources, the HL7v2 parsing step and the Aidbox
-steps and sender. The file source is on [/files](files.md), and the pull sender on
+Reference for the SDK's MLLP and webhook sources, the HL7v2 parsing step, the steps that
+read and write XML, and the Aidbox steps and sender. The file source is on [/files](files.md), and the pull sender on
 [A queue consumers poll](../guides/pull-queue.md).
 
 ## Sources: `mllpSource` and `webhookSource`
@@ -56,6 +56,9 @@ the next reload.
 | `idleTimeoutSeconds` | 300 | closes a connection that has sent nothing for this long. `0` keeps idle connections open. At most 86 400, a day |
 | `fallbackCharset` | none | the character set a frame is read in when MSH-18 names none and the frame is not valid UTF-8: a single-byte one, by its MSH-18 name in capitals or lower case, such as `"windows-1252"`. UTF-8, ASCII and multi-byte names are refused |
 
+- **Two sources on one `host` and `port` refuse the load.** The error names
+  both pipelines. Give each MLLP source a port of its own. Sources on port `0`
+  load together, because the system picks a free port for each.
 - **Each frame is one input.** It is answered `AA` once it commits, and `AE`
   with the reason when it is refused (see [Failures](steps.md#failures)). The frames of one
   connection are answered in the order they arrived.
@@ -212,6 +215,199 @@ Storing the raw message and parsing after the store, as above, lets a Retry
 after a parser fix parse the original again. Parsing before the store stores the
 parsed form instead, and a parse failure then refuses the input with `AE`.
 
+## XML: `xmlReader()` and `readXml`
+
+```ts
+import { readXml, xmlReader } from "@health-samurai/interbox/xml";
+import type { XmlElement, XmlNode, XmlOptions, XmlReaderOptions } from "@health-samurai/interbox/xml";
+
+function xmlReader<T>(options: XmlReaderOptions, read: (root: XmlElement, ctx: RowContext) => T): NamedStep<string | Uint8Array, T>;
+function readXml<T>(xml: string | Uint8Array, options: XmlOptions, read: (root: XmlElement) => T): Promise<T>;
+```
+
+`xmlReader()` is the step `xml.read`. It parses each XML document, hands the
+root element to your `read` function, and makes the plain value `read` returns
+the row. You read the document with XPath 1.0, so a C-CDA, a CDA or any other
+XML feed needs no XML library in your workspace:
+
+```ts
+const readSummary = xmlReader(
+  {
+    namespaces: { h: "urn:hl7-org:v3" },
+    root: "h:ClinicalDocument",
+    attrs: {
+      title: "h:title",
+      document_type: "h:code/@code",
+      patient_id: "h:recordTarget/h:patientRole/h:id/@extension",
+    },
+  },
+  (doc) => ({
+    patientId: doc.text("h:recordTarget/h:patientRole/h:id/@extension"),
+    problems: doc
+      .elements("//h:observation[h:templateId/@root='2.16.840.1.113883.10.20.22.4.4']")
+      .map((problem) => ({
+        code: problem.element("h:value")?.attr("code"),
+        onset: problem.text("h:effectiveTime/h:low/@value"),
+        line: problem.line,
+      })),
+  }),
+);
+
+pipeline("summaries")
+  .source(webhookSource({ path: "/summaries" }))
+  .store(postgresStore({ codec: "text" }))
+  .step(readSummary)
+  .step(summaryToFhir)
+  .step(fhirItems())
+  .step(skipUnchanged())
+  .sender(toAidbox);
+```
+
+The SDK ships no C-CDA mapping. `read` and `summaryToFhir` stand for yours.
+
+| option | default | what it does |
+|---|---|---|
+| `namespaces` | none | your prefixes for XPath, each bound to a namespace URI. A document may write the same namespace under another prefix, or as its default namespace |
+| `root` | any root | the element a document must start with, written with your prefixes. Another root fails the unit with `parse/unexpected_root` |
+| `attrs` | none | unit attrs, each the text of an XPath from the root. The step sets them before `read` runs, so a unit that `read` fails keeps them |
+| `name` | `xml.read` | the step's name, which a failed unit records as its `error_step` |
+| `huge` | `false` | `true` lifts the parser's limits of 10 MB for one text node and 256 levels of nesting. Set it for documents that embed large attachments |
+
+`read` gets the root as an `XmlElement`. Every XPath is relative to the element
+you call it on:
+
+| member | what it gives |
+|---|---|
+| `text(xpath?)` | the text of the first node the XPath selects, with runs of whitespace collapsed to one space. With no argument, the text of the element itself. `undefined` when the XPath selects nothing or the text is empty |
+| `attr(name)` | the value of an attribute as written: `undefined` when the element has no such attribute, `""` when it is empty. `attr("xsi:type")` reads a namespaced attribute through your prefix |
+| `element(xpath)` | the first element the XPath selects, or `undefined` |
+| `elements(xpath)` | every element the XPath selects, in document order |
+| `nodes(xpath)` | every node the XPath selects: elements, text, comments and attributes, each with a `kind` and its `content` |
+| `content` | all the text inside the element, whitespace kept |
+| `name`, `namespace` | the local name, and the namespace URI or `undefined` |
+| `line` | the line the element starts on. Every line after 65535 reads 65535 |
+
+Four rules keep a reader correct:
+
+- **Prefix every name in a namespaced document.** In XPath 1.0 a name with no
+  prefix matches only elements in no namespace. A CDA declares a default
+  namespace, so `title` selects nothing there and `h:title` selects the title.
+- **Return plain data.** The step frees the document when `read` returns. An
+  element used after that throws, and so does an element left inside the
+  returned value when the engine stores it.
+- **Keep `read` synchronous.** A `read` that returns a promise fails its unit.
+  Read what you need out of the document, return it, and `await` a lookup or a
+  system in a later row method.
+- **Keep document values out of XPath.** An XPath built from a value the
+  document holds lets the document choose what you select. Select with a fixed
+  XPath and compare the value in code. `attr()` refuses a name that is not an
+  attribute name for the same reason.
+
+The step takes text or bytes. It reads a string as the text it already is,
+whatever encoding the document declares. It decodes bytes as the document
+declares.
+
+A document the step cannot read fails its unit:
+
+| kind | when |
+|---|---|
+| `parse/not_xml` | the input does not parse as XML. The message gives the line and column |
+| `parse/resource_limit` | the document passes a parser limit: a text node, CDATA section or comment over 10 MB, a name over 50,000 characters, nesting deeper than 256 levels, or entities that expand to many times their size |
+| `parse/unexpected_root` | the root element is not the one `root` names |
+
+The parser loads nothing from the network and reads no external entity.
+`huge: true` keeps the entity limit.
+
+The step and `readXml()` load the parser when a thread reads its first
+document, so a thread that reads no XML does not pay for it. `readXml()`
+returns a promise for that reason; `read` itself stays synchronous.
+
+`readXml()` is the same reading as a function, for a step of your own that
+needs more than one row method around it. A row method awaits the promise:
+
+```ts
+const CDA = { namespaces: { h: "urn:hl7-org:v3" }, root: "h:ClinicalDocument" };
+
+const ccdaToFhir = defineStep("ccda.to-fhir", (documents: Batch<string>) =>
+  documents
+    .map((xml) => readXml(xml, CDA, readDocument))
+    .withAttrs((reading) => ({ resources: String(reading.resources.length) }))
+    .flatMap((reading) => reading.resources),
+);
+```
+
+Storing the raw document and reading it after the store, as above, lets a Retry
+after a fix to `read` read the original again.
+
+### Writing XML: `xmlWriter()` and `writeXml()`
+
+```ts
+import { writeXml, xmlElement, xmlWriter } from "@health-samurai/interbox/xml";
+import type { XmlAttrValue, XmlChild, XmlTree, XmlWriteOptions, XmlWriterOptions } from "@health-samurai/interbox/xml";
+
+function xmlWriter<T>(options: XmlWriterOptions, build: (row: T, ctx: RowContext) => XmlTree): NamedStep<T, string>;
+function writeXml(root: XmlTree, options?: XmlWriteOptions): string;
+function xmlElement(name: string, attrs?: Record<string, XmlAttrValue> | null, ...children: XmlChild[]): XmlTree;
+```
+
+`xmlWriter()` is the step `xml.write`. It hands each row to your `build`
+function and writes the element `build` returns as the text of one XML document,
+which becomes the row. An element is plain data: `build` returns it, a test
+compares it, and nothing has to be freed.
+
+```ts
+const x = xmlElement;
+
+const toDocument = xmlWriter(
+  {
+    namespace: "urn:hl7-org:v3",
+    namespaces: { xsi: "http://www.w3.org/2001/XMLSchema-instance" },
+    indent: 2,
+  },
+  (summary: LabSummary) =>
+    x(
+      "ClinicalDocument",
+      null,
+      x("title", null, summary.title),
+      summary.results.map((result) =>
+        x(
+          "observation",
+          { classCode: "OBS", moodCode: "EVN" },
+          x("code", { code: result.code, displayName: result.name }),
+          x("value", { "xsi:type": "PQ", value: result.value, unit: result.unit }),
+        ),
+      ),
+    ),
+);
+```
+
+`xmlElement(name, attrs, ...children)` builds one element:
+
+- **A name is written as given.** `code` is in the default namespace,
+  `sdtc:deceasedInd` and `xsi:type` carry a prefix.
+- **An attribute that is `undefined` or `null` is left out.** A number is
+  written as text, and a boolean as `true` or `false`.
+- **A child is an element, a string, a number, or an array of those.** A child
+  that is `undefined`, `null` or `false` is left out, so `value !== undefined &&
+  x("value", …)` writes the element only when there is a value.
+
+| option | default | what it does |
+|---|---|---|
+| `namespace` | none | the default namespace, which every name without a prefix is in |
+| `namespaces` | none | the prefixes the root element declares. A name with any other prefix throws a `TypeError`, so the step never writes a document a parser refuses |
+| `indent` | `0` | puts each child of an element that holds only elements on its own line, indented by this many spaces. Two children next to each other that both hold text stay together, and an element whose children all hold text stays on one line, so `<td><content>10</content><sup>3</sup></td>` still reads as `103`. Text held deeper, as in `<td><b><i>10</i></b><b><i>3</i></b></td>`, can still gain whitespace |
+| `declaration` | `true` | starts the document with `<?xml version="1.0" encoding="UTF-8"?>` |
+| `name` | `xml.write` | the step's name, for `xmlWriter()` |
+
+The step escapes text and attribute values. It writes a tab or a line break in
+an attribute as a character reference, so a parser gives back the value you
+wrote. A value with a character XML 1.0 cannot carry, such as U+0000 or half of
+a surrogate pair, fails its unit with `field/invalid_xml_character`. A number
+that is `NaN` or infinite, in an attribute or as text, fails its unit with
+`field/non_finite_number`.
+
+`writeXml()` is the same writing as a function.
+
 ## Aidbox: `fhirItems()`, `skipUnchanged()` and `aidbox()`
 
 ```ts
@@ -240,7 +436,9 @@ function fhirItems(): NamedStep<Resource, FhirItem>;
 
 The step `aidbox.fhir-items`. It gives each resource the item meta the Aidbox
 sender reads: `key` (`Type/id`), `refs` (the `Type/id` references the resource
-holds) and `hash` (a hash of its content, ignoring `meta` and key order). A
+holds, in `reference` elements and in relative `url` elements such as
+`Attachment.url`) and `hash` (a hash of its content, ignoring `meta` and key
+order). A
 resource with no string `resourceType` or `id`, or whose key holds the NUL
 character or a lone surrogate, fails its unit with `mapper/exception`.
 
@@ -364,6 +562,13 @@ alone, cut at 2,000 characters with `… and <n> more`. A resource waits for a
 missing reference only when that is all that is wrong with it, and the wait's
 message names every missing reference, the first ten and a count of the rest.
 
+Aidbox checks that the target of a `reference` exists, but not the target of a
+`url`. So the sender writes a resource that a relative `url` of the same send
+names, such as the `Binary/<id>` in a DocumentReference's `Attachment.url`,
+first, in an earlier request. When Aidbox does not store it, the sender holds
+back the resource that names it, which waits as `sender/reference_missing` with
+the target in its message and goes out with it on the next try.
+
 A resource whose content matches what this pipeline last delivered is answered
 delivered without being sent. A resource this pipeline has not delivered before
 is a `PUT`. One that changed since it was delivered is a `PATCH`. To remove an
@@ -414,7 +619,9 @@ them are four requests of 125, 120 are two of 60, and fewer than 100 are one
 request.
 Resources joined by a reference stay in one request, or in requests sent one
 after another, with the referenced resource first, so a request can come out
-smaller or larger than the others. `INTERBOX_AIDBOX_MAX_BODY_BYTES` and
+smaller or larger than the others. A resource that a `url` names goes in a
+request before the one that names it, which adds one request to a send that
+holds such a pair. `INTERBOX_AIDBOX_MAX_BODY_BYTES` and
 `INTERBOX_AIDBOX_MAX_ENTRIES_PER_REQUEST` split a request further. Set
 `INTERBOX_AIDBOX_CONCURRENCY` to 1 to send one request at a time.
 

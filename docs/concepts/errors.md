@@ -117,6 +117,11 @@ The SDK's own steps raise these kinds:
 | | `parse/missing_msh` | it has segment lines, but does not parse as a message, typically for want of a usable MSH |
 | `fromMsh7()` | `field/missing_msh7`, `field/malformed_msh7` | MSH-7 is empty, or not an HL7 date and time from 1900 to 2200 |
 | | `field/unknown_time_zone` | the time zone given is not an IANA zone |
+| `xmlReader()`, `readXml()` | `parse/not_xml` | the input does not parse as XML |
+| | `parse/resource_limit` | the document passes a parser limit, such as 10 MB for one text node |
+| | `parse/unexpected_root` | the root element is not the one `root` names |
+| `xmlWriter()`, `writeXml()` | `field/invalid_xml_character` | a value holds a character XML 1.0 cannot carry |
+| | `field/non_finite_number` | a number is `NaN` or infinite |
 | `fhirItems()` | `mapper/exception` | a resource has no `resourceType` or `id`, or a key Postgres text cannot hold |
 
 ### The engine's own kinds

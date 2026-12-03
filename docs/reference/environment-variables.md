@@ -35,12 +35,16 @@ differs from the default below.
 | `INTERBOX_WORKSPACE_SSH_KNOWN_HOSTS_PATH` | none | a `known_hosts` file for an SSH remote; a path that cannot be read fails the clone | [The workspace](../deploy/workspace.md#the-credential) |
 | `INTERBOX_WORKSPACE_MODE` | `clone` for a remote URL, else `worktree` | `clone`: the workspace service owns a copy it fetches; `worktree`: it builds a local directory in place | [The workspace](../deploy/workspace.md) |
 | `INTERBOX_WORKSPACE_ACCESS` | `read` | what the dashboard may do to the workspace: `read`, `push` or `apply` | [The workspace](../deploy/workspace.md) |
-| `INTERBOX_WORKSPACE_POLL_MS` | `30000` | how often the engine and the workspace service look for a new build or a moved ref, in milliseconds; `0` turns polling off | [The workspace](../deploy/workspace.md#pointing-a-deployment-at-a-workspace) |
+| `INTERBOX_WORKSPACE_POLL_MS` | `30000` | how often the engine and the workspace service look for a new build or a moved ref, and every replica for new concept-map live edits, in milliseconds; `0` turns polling off, and a live edit then reaches a replica only through the PostgreSQL notification | [The workspace](../deploy/workspace.md#pointing-a-deployment-at-a-workspace) |
 | `INTERBOX_WORKSPACE_CACHE` | `interbox-engine` in the system temp directory | where the workspace service keeps its clone and unpacked builds | |
 | `INTERBOX_WORKSPACE_LINK_SDK` | unset; the image sets `1` | `1` or `true` runs the workspace against the SDK built into the image; `0` resolves it from the registry | [Network access](../secure/network.md) |
 | `INTERBOX_WORKSPACE_SERVICE_URL` | unset | the address of the workspace service; unset, the API routes that need it answer `404` | [Operating pipelines](../operate/operating.md#environment) |
 | `INTERBOX_COMMIT_NAME` | `interbox-dashboard` | the author name of commits the dashboard makes | |
 | `INTERBOX_COMMIT_EMAIL` | `interbox-dashboard@users.noreply.github.com` | the author email of those commits | |
+| `INTERBOX_CONCEPT_MAP_EDITS_ENABLED` | `true` | `false` or `0` refuses every concept-map write and Push to git; the live edits stored before keep acting | [The dashboard](../operate/dashboard.md#turning-edits-off) |
+| `INTERBOX_CONCEPT_MAP_PUSH_MODE` | `pr` | how Push to git writes the live edits: `pr` rebuilds a branch to open a pull request from, `direct` pushes onto the base branch | [The dashboard](../operate/dashboard.md#pushing-live-edits-to-git) |
+| `INTERBOX_CONCEPT_MAP_PUSH_BASE` | `INTERBOX_WORKSPACE_GIT_REF`; for a tag, the remote's default branch | the branch the pushed maps end up in; required in `direct` mode on a tag, on a tag when the remote names no default branch, and when the remote has no branch or tag named by `INTERBOX_WORKSPACE_GIT_REF` | [The dashboard](../operate/dashboard.md#pushing-live-edits-to-git) |
+| `INTERBOX_CONCEPT_MAP_PUSH_BRANCH` | `terminology/<INTERBOX_WORKSPACE_GIT_REF>` | the branch `pr` mode rebuilds | [The dashboard](../operate/dashboard.md#pushing-live-edits-to-git) |
 | `WORKSPACE_ACTION_TIMEOUT_MS` | `900000` | the deadline of one workspace action, in milliseconds | [The workspace](../deploy/workspace.md#workspace-actions) |
 | `WORKSPACE_ACTION_RESULT_MAX_BYTES` | `262144` | the largest action result kept, in bytes; `0` keeps none | [The workspace](../deploy/workspace.md#workspace-actions) |
 

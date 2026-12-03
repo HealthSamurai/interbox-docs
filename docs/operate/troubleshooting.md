@@ -144,7 +144,7 @@ Group the failures by step and kind on the **Dashboard** page. Correct the input
 
 ### Units end at `error` for an unmapped code
 
-The unit failed with `domainError("code", "unmapped_observation_code", …)` and a message such as `unmapped code "NA" (SODIUM) · system (none) · map hl7v2-lab-hosp-observation-code-loinc`. The **Code mappings** page lists each code once per concept map with the number of units that wait on it. Map the code, then **Retry** the units. See [Code mappings](dashboard.md#code-mappings) in The dashboard.
+The unit failed with `domainError("code", "unmapped_observation_code", …)` and a message such as `unmapped code "NA" (SODIUM) · system (none) · map hl7v2-lab-hosp-observation-code-loinc`. The **Code mappings** page lists each code once per concept map with the number of units that wait on it. Approve the code there, and Interbox retries the units that wait on it. Retry by hand only a unit it leaves at `error`, such as one that ended there before the deployment ran this version. See [Code mappings](dashboard.md#code-mappings) and [Retrying the waiting units](dashboard.md#retrying-the-waiting-units) in The dashboard.
 
 ### Units stay `processed` and nothing is sent
 

@@ -199,17 +199,23 @@ service starts, so a rotation does not reach a process that is already running.
 That holds for a `_PATH` file too, since the service reads its contents at that
 same moment and does not watch it.
 
-### A read-only key is enough
+### When the key needs write access
 
-The workspace service clones, fetches and resets, and never pushes on its own. A
-deploy key with read-only access therefore runs a deployment end to end, and that
-is the key to give it.
+The workspace service clones, fetches and resets, and none of that needs more
+than read access, so a read-only deploy key runs a deployment end to end. Two
+things push, and only they need a writable key:
 
-Write access is a second, separate decision. The dashboard can commit and push a
-branch, but only at `INTERBOX_WORKSPACE_ACCESS=push` or `apply` (see [what the
-dashboard may do](#what-the-dashboard-may-do)), and only then does the key need
-to be writable. Both have to be true before anything leaves this deployment, and
-neither is the default.
+- **Push to git** on the Code mappings page writes the deployment's concept-map
+  [live edits](../operate/dashboard.md#pushing-live-edits-to-git) to the
+  repository: by default to the branch `terminology/<ref>` for a pull request,
+  or with `INTERBOX_CONCEPT_MAP_PUSH_MODE=direct` onto the base branch. It does
+  not consult `INTERBOX_WORKSPACE_ACCESS`, and
+  `INTERBOX_CONCEPT_MAP_EDITS_ENABLED=false` turns it off with every other
+  concept-map edit. With a read-only key the push answers with the remote's
+  refusal, and the live edits keep acting.
+- **The Repository screen** commits and pushes a branch, only at
+  `INTERBOX_WORKSPACE_ACCESS=push` or `apply` (see [what the dashboard may
+  do](#what-the-dashboard-may-do)).
 
 Prefer a deploy key to a personal access token where the forge offers one. A
 deploy key belongs to the repository: it reaches that repository and nothing
@@ -406,6 +412,14 @@ reach what this deployment is running? A pushed branch cannot, because it waits 
 human to merge it. Switching the ref, publishing a changed checkout, or saving
 into a worktree publishes the change to every replica without a review.
 
+Concept maps are the exception, and this setting does not govern them. While
+`INTERBOX_CONCEPT_MAP_EDITS_ENABLED` is on, its default, anyone signed in can
+change a concept map on every replica at once, at every level here, `read`
+included: as a [live edit](../operate/dashboard.md#code-mappings) in `clone`
+mode, or by writing its file in `worktree` mode. They can also push the live
+edits to git. Set it to `false` on the workspace service where nobody should
+change mappings from the browser.
+
 The dashboard has a login but no per-user permission. Everyone who signs in
 gets whatever this setting allows, so set it per environment:
 
@@ -413,8 +427,8 @@ gets whatever this setting allows, so set it per environment:
   changes from the browser. Never `apply`.
 - A test environment: `push` is usually right. Use `apply` when you deliberately want
   to point it at a branch from the browser to verify something.
-- A local machine: `apply`. This is the only level at which a worktree
-  workspace can be edited at all.
+- A local machine: `apply`, the only level at which the Repository screen
+  saves into a worktree workspace.
 
 Interbox treats any unrecognised value as `read`, so a typo in a deployment's
 config costs a feature and never grants one.

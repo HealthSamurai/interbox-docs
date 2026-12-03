@@ -260,4 +260,15 @@ The engine and the API read the variables below.
 | `INTERBOX_INSTANCE_ID` | the host name | the instance's id on the Instances page. Give each engine its own. A restart under the same id takes the [active lease](../deploy/deployment.md#replicas) without waiting for it to lapse |
 | `INTERBOX_STOP_GRACE_MS` | see [Updating the engine](../upgrade/updating.md#what-happens-on-a-stop) | how long a stop lets started work finish. [The workspace](../deploy/workspace.md) covers it while a replica switches builds |
 | `INTERBOX_WEBHOOK_PORT` | `3002` | the TCP port every webhook source listens on, each at its own path. `0` lets the system pick a free port, which the Sources page shows. A value that is not a whole number from 0 to 65535 refuses the workspace's load, and the error names the variable. An MLLP source on the same port [parks its pipeline](../deploy/workspace.md#parked-pipelines) |
-| `INTERBOX_WORKSPACE_SERVICE_URL` | unset | the address of the workspace service, such as `http://interbox-workspace:3001`. The API forwards the Repository screen, workspace actions, the workspace UI, concept maps, unmapped codes and the assistant there. Unset, those routes answer `404` and the dashboard shows no assistant. See [The workspace service](../deploy/deployment.md#the-workspace-service) |
+| `INTERBOX_WORKSPACE_SERVICE_URL` | unset | the address of the workspace service, such as `http://interbox-workspace:3001`. The API forwards the Repository screen, workspace actions, the workspace UI, changes to concept maps and the assistant there, and outside `clone` mode the concept-map and unmapped-code reads too. Unset, those routes answer `404` and the dashboard shows no assistant. See [The workspace service](../deploy/deployment.md#the-workspace-service) |
+
+The workspace service reads the variables below for
+[Code mappings](dashboard.md#code-mappings) and
+[Pushing live edits to git](dashboard.md#pushing-live-edits-to-git).
+
+| variable | default | what it sets |
+|---|---|---|
+| `INTERBOX_CONCEPT_MAP_EDITS_ENABLED` | `true` | `false` or `0` refuses every concept-map write and Push to git with `409`. The live edits stored before keep acting. See [Turning edits off](dashboard.md#turning-edits-off) |
+| `INTERBOX_CONCEPT_MAP_PUSH_MODE` | `pr` | `pr` rebuilds a branch to open a pull request from, and `direct` pushes onto the base branch. Any other value refuses the push, and the error names the variable |
+| `INTERBOX_CONCEPT_MAP_PUSH_BASE` | `INTERBOX_WORKSPACE_GIT_REF`; for a tag, the remote's default branch | the branch the maps end up in: the pull request's target, or the branch a `direct` push lands on. Needed only in `direct` mode on a deployment that tracks a tag |
+| `INTERBOX_CONCEPT_MAP_PUSH_BRANCH` | `terminology/<INTERBOX_WORKSPACE_GIT_REF>` | the branch `pr` mode rebuilds. Needed only when two deployments track the same ref and would rebuild each other's branch. It may not be the base, the tracked ref or the remote's default branch |

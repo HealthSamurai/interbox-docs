@@ -11,7 +11,7 @@ few that default to a public host can be pointed inside too.
 |---|---|---|---|---|
 | PostgreSQL | from `DATABASE_URL`, usually 5432 | All Interbox state. At start the engine also creates its database and applies migrations. | Always | `DATABASE_URL` |
 | Aidbox | from the URL | The Aidbox sender; health and licence status on the dashboard; the assistant's Aidbox queries | Whenever a pipeline sends; every few seconds while a dashboard tab is open; when the assistant queries Aidbox | The `url` the workspace passes to `aidbox()`, by convention `env("AIDBOX_URL")`; `AIDBOX_URL` for the dashboard and the assistant |
-| Workspace git remote, from the workspace service only | from the URL: SSH 22 or HTTPS 443 | Clone, fetch on every sync, `git ls-remote` to notice a moved ref. The Repository screen lists branches and loads older history. Push only at `INTERBOX_WORKSPACE_ACCESS=push` or `apply`. | At start, on every sync, every `INTERBOX_WORKSPACE_POLL_MS` (30 s by default; the Helm chart sets 5 s) | `INTERBOX_WORKSPACE_GIT_URL` |
+| Workspace git remote, from the workspace service only | from the URL: SSH 22 or HTTPS 443 | Clone, fetch on every sync, `git ls-remote` to notice a moved ref. The Repository screen lists branches and loads older history. Push from the Repository screen only at `INTERBOX_WORKSPACE_ACCESS=push` or `apply`, and of concept-map live edits on Push to git while `INTERBOX_CONCEPT_MAP_EDITS_ENABLED` is on. | At start, on every sync, every `INTERBOX_WORKSPACE_POLL_MS` (30 s by default; the Helm chart sets 5 s) | `INTERBOX_WORKSPACE_GIT_URL` |
 | npm registry, `registry.npmjs.org` by default, from the workspace service only | HTTPS 443 | `bun install` of the workspace's dependencies | Clone mode: at start and on every sync. A workspace mounted at `/workspace`: every start of the workspace service's container. | `BUN_CONFIG_REGISTRY` or `NPM_CONFIG_REGISTRY`, or the workspace's own `.npmrc` / `bunfig.toml` |
 | Terminology server, `https://tx.fhir.org/r4` by default | HTTPS 443 | LOINC `$expand` and `$lookup` | When someone searches LOINC on the dashboard, or the dashboard assistant looks a code up | `TERMINOLOGY_URL`; `TERMINOLOGY_AUTH` is sent as the `Authorization` header as written |
 | Licence portal, `aidbox.app` | HTTPS 443 | After "Activate" on the dashboard: exchanges the sign-in code and requests a development licence | Only when someone activates | Supply the licence in `INTERBOX_LICENSE` and this is never called |
@@ -105,8 +105,10 @@ apart by their `path`. A `pullSender` answers its consumer's App on that port
 too, at its own path (see [A queue consumers poll](../guides/pull-queue.md)).
 The engine binds that port in one thread and passes each request to its
 pipeline, and the engine image exposes 3002. The Helm chart exposes MLLP on 2575
-through its own LoadBalancer. With `webhook.enabled`, it adds a ClusterIP Service,
-`interbox-webhook`, for the webhook port; otherwise no Service carries it.
+through its own LoadBalancer. That LoadBalancer carries every port listed in
+the chart's `tcp.ports`, one for each MLLP source. With `webhook.enabled`, the
+chart adds a ClusterIP Service, `interbox-webhook`, for the webhook port;
+otherwise no Service carries it.
 
 ## From the user's browser
 

@@ -7,8 +7,9 @@ change units (Retry, Defer, deleting waiting items) and pausing a pipeline are
 in [Operating pipelines](operating.md).
 
 **Dashboard** is the home page and **Sources** shows the pipelines' sources. The
-sidebar lists **Pipelines** and **Instances**. **Reference** is the HL7v2
-reference, and **Code mappings** lists the codes the pipelines' units wait on.
+sidebar lists **Pipelines** and **Instances**. **Reference** is one entry for the
+HL7v2 and C-CDA references, with a switch between the two in the page header.
+**Code mappings** lists the codes the pipelines' units wait on.
 **Units** and **Unit** open from the Pipelines page, the Dashboard and the
 Sources page. **Repository** shows the workspace, its branches and the last
 publish: see [The workspace](../deploy/workspace.md#what-the-dashboard-may-do).
@@ -239,7 +240,7 @@ The tabs, in this order:
 
 | tab | what it shows |
 |---|---|
-| the value's own | for an HL7v2 message, **Raw HL7v2** and **Parsed**; for JSON, **Message**. Any other value gets **Raw** (see below) |
+| the value's own | for an HL7v2 message, **Raw HL7v2** and **Parsed**; for a C-CDA document, **Sections**, **Document** and **XML**; for other XML, **XML**; for JSON, **Message**. Any other value gets **Raw** (see below) |
 | FHIR resources | the FHIR resources the unit's sender items carry, a `resourceType` in their payload, both the items still waiting and the finished ones: the resources grouped by type in item order, from the first 500 waiting and the first 500 finished items by id. Each says it is waiting to be sent, or how it finished and when. Pick one for its summary and, where its body is kept, its JSON. A payload over 1 MiB gives no JSON. The tab is locked while there are none, and says why |
 | Details | the cards below: the unit's fields, its queue state, its sender items and its lineage |
 
@@ -251,8 +252,39 @@ whatever it holds.
   warnings; **Parsed** shows the parsed value with its TypeScript accessor.
 - JSON, a `json` value or text holding a JSON object or array. **Message**
   shows it pretty-printed.
+- A C-CDA document, XML whose root is a `ClinicalDocument` in the
+  namespace `urn:hl7-org:v3`. **Sections** lists the header fields, each with
+  the path a reader takes it by, and the sections. A section shows its
+  narrative and its entries: every clinical statement with the name of its
+  template, its code or value, its time and its status. Pick a statement for
+  its XPath, its templates, the narrative text it refers to and its source.
+  **Document** shows the narrative of every section as a reader sees it:
+  tables, lists with their numbering, captions and emphasis. Text a revision
+  deleted is struck out. A link is shown as text and an image by its name and
+  caption; the page loads neither. An element the page does not know is shown
+  as its text, and a note above the narrative names it and the line it is on.
+  The template names come from the C-CDA definitions the package ships, the
+  ones **Reference** shows.
+- Other XML, text that starts with a tag, an XML declaration, a comment or
+  a DOCTYPE. **XML** switches between two views of the value. **Tree** shows
+  the elements and their attributes. Pick an element for its XPath, the
+  `namespaces` a reader needs for that path, and its source. **Raw** shows the
+  text with line numbers, and marks the lines of the element picked in the
+  tree and the line a `parse/not_xml` error names. A value that is not
+  well-formed, or that the engine failed with `parse/not_xml` or
+  `parse/resource_limit`, opens on **Raw**. A C-CDA document has this tab as
+  well.
 - Anything else gets **Raw**: the stored value, a `bytes` value as the
   start of its base64, and a value over 1 MiB as its size only.
+
+A path uses the prefix `h` for `urn:hl7-org:v3`, `sdtc` for
+`urn:hl7-org:sdtc` and `xsi` for the XML Schema instance namespace, and for
+any other namespace the prefix the document declares.
+
+On a statement the page runs three checks: a reference that points at nothing
+in the narrative, an id that several statements of the document share, and a
+period that ends before it starts. They do not validate the document against
+C-CDA.
 
 The FHIR resources come from the unit's sender items, the waiting ones and a
 record of the finished ones. A waiting item shows its JSON. Once the
@@ -419,10 +451,12 @@ reload error. See [Engine instances](operating.md#engine-instances) for what the
 
 ## Code mappings
 
-The concept maps under `src/terminology/concept-maps/` in the workspace, and
-the codes the pipelines' units wait on, refreshed every 4 seconds. A unit waits
-on a code when a step failed it with `domainError("code",
-"unmapped_observation_code", …)` and a message laid out as
+The concept maps under `src/terminology/concept-maps/` in the build the
+replica runs, with the [live edits](#approving-a-code) laid over them, and the
+codes the pipelines' units wait on, refreshed every 4 seconds. A map a live
+edit deletes stays listed, tagged *deleted*, so its live edit can still be
+discarded or settled. A unit waits on a code when a step failed it with
+`domainError("code", "unmapped_observation_code", …)` and a message laid out as
 
 ```text
 unmapped code "<code>" (<display>) · system <system> · map <concept map id>
@@ -449,26 +483,419 @@ where `(<display>)` may be left out and `(none)` stands for no system, such as
   on its own.
 - A map no file holds yet reads *no file yet* where the others show how
   many codes they map. It is listed only because units wait on its codes, and
-  approving one of them creates its file.
-- **Approve** writes the code's target into the concept map's file, and
-  creates the file when the map has none yet, with no `useContext`: a step
-  finds the map by its id. Steps read concept maps from the build they run, so
-  Approve then publishes the workspace and waits up to 30 seconds for the
-  active replica to run that build. Then it retries, in every pipeline, every
-  unit at `error` whose message names that map and that code, as
-  [Retry](operating.md#retry-and-defer) does and in runs of 1000, and says how many it
-  re-queued. Each run takes only the units still at `error` on that code when
-  it starts, so a unit another retry has moved on is not sent again.
-- When Approve fails after writing the mapping, the mapping stays written.
-  If the workspace does not publish, or the active replica does not run the
-  build within 30 seconds, Approve answers `409`, the code stays in the queue
-  and no unit is retried: approve the code again once the build runs. If it
-  fails while retrying, for example when the units cannot be read within the
-  budget, the code leaves the queue, but units not yet retried stay at
-  `error`. Find them on the pipeline's Units page by `error_kind`
-  `code/unmapped_observation_code` and retry them there.
-- Approve needs a `worktree` workspace, the directory the workspace service
-  publishes in place. A mapping written into a `clone` workspace would not
-  reach its repository, so Approve refuses it with `409`. Add the element to
-  the concept map in the workspace repository and push it instead, then retry
-  the units once the active replica runs the new build.
+  approving one of them creates the map.
+- **The page counts the live edits git does not hold yet.** Above the list of
+  maps it shows how many maps carry one and the age of the oldest: the time
+  since its map first differed from git, which a later write to the same edit
+  does not reset. A [landed](#live-edits-and-new-builds) edit is not counted.
+
+### Approving a code
+
+Approve gives a waiting code its target. What it writes depends on the
+workspace's [mode](../deploy/workspace.md#clone-or-worktree).
+
+- **In `clone` mode, Approve acts at once on every replica as a live edit.**
+  The workspace service stores the concept map with that code's target in
+  PostgreSQL, and every replica lays the stored live edits over the concept
+  maps of the build it runs. A step before the store and a step after it both
+  read the result, and a live edit for a code the build's map already holds
+  replaces that entry. Approve publishes no
+  build and answers once the edit is stored. Each replica hears of the edit
+  through a PostgreSQL notification and also checks for new live edits every
+  `INTERBOX_WORKSPACE_POLL_MS`, so a replica that missed the notification
+  catches up. With that set to `0` only the notification carries it. When the
+  map would not load with the edit, for example with an unknown equivalence,
+  Approve answers `422` with the loader's reason and stores nothing.
+- **A live edit is not in git.** The repository keeps the maps it had, and
+  another environment does not see the edit until you
+  [push it to git](#pushing-live-edits-to-git), merge the change and deploy it
+  there.
+- **In `worktree` mode, Approve writes the code's target into the concept
+  map's file**, and creates the file when the map has none yet, with no
+  `useContext`: a step finds the map by its id. When the map would not load
+  with the code, Approve answers `422` with the loader's reason and writes
+  nothing. Steps read concept maps from the build they run, so Approve then
+  publishes the workspace and waits up to 30 seconds for the active replica to
+  run that build. Then it retries, in every pipeline, every unit at `error`
+  whose message names that map and that code, as
+  [Retry](operating.md#retry-and-defer) does and in runs of 1000, and says how
+  many it re-queued. Each run takes only the units still at `error` on that
+  code when it starts, so a unit another retry has moved on is not sent again.
+- **When Approve fails after writing the file**, the mapping stays written. If
+  the workspace does not publish, or the active replica does not run the build
+  within 30 seconds, Approve answers `409`, the code stays in the queue and
+  Approve retries no unit. The active replica
+  [retries the waiting units](#retrying-the-waiting-units) once it runs a build
+  with the mapping. If Approve fails while retrying, for example when it cannot
+  read the units within the budget, the code leaves the queue, but units not
+  yet retried stay at `error`. Find them on the pipeline's Units page by
+  `error_kind` `code/unmapped_observation_code` and retry them there.
+- **The assistant suggests, a person approves.** In `clone` mode, the
+  workspace service stores an approval sent with the dashboard assistant's
+  credential, as `interbox assistant errors resolve` sends it, as a
+  **suggested edit**, which does not act: translations stay as they were and
+  the units waiting on the code stay at `error`. The queue shows the suggested
+  target marked *suggested*, `GET /api/unmapped-codes` carries it as the
+  code's `suggestion`, and `GET /api/concept-maps/<id>/entries` lists it as a
+  row with `suggestion: true`. When a person approves that code, with the
+  suggested target or another, the approval is an ordinary live edit: the
+  workspace service removes the suggestion, and the active replica
+  [retries the waiting units](#retrying-the-waiting-units). The workspace
+  service also removes a suggestion when it makes a build of
+  `INTERBOX_WORKSPACE_GIT_REF` current whose map, with the live edits laid
+  over it, already maps the code or marks it `unmatched`. A build of another
+  branch removes none. In `worktree` mode
+  the assistant's approval writes the file as a person's does. With sign-in
+  off (`INTERBOX_AUTH_ENABLED=false`) the assistant gets no credential of its
+  own, so in either mode its approval acts at once, as a person's does (see
+  [Turning it off](../secure/dashboard-access.md#turning-it-off)).
+
+### Live edits and new builds
+
+A live edit holds the whole map until git has it. While it is stored, the
+changes a later build makes to that map do not act. Each live edit keeps the
+map as the build had it when you made the edit, its *base*. When the workspace
+service makes a new build current, it compares every live edit with that
+build's map, as FHIR JSON with the order of keys, the order of each group's
+elements and `meta` left out:
+
+- **Landed.** Git holds every change the live edit made, alone or with changes
+  of its own: merging the base, the live edit and the build's map entry by
+  entry and top-level field by field gives the build's map. A build's map
+  equal to the live edit is the simplest case. The landed edit takes the
+  build's map as its content. An edit that still carries the link of a
+  [push](#pushing-live-edits-to-git) git does not hold does not land, even
+  when the build's map equals it, and keeps acting until a later push forgets
+  that link.
+- **Active.** The build's map still equals the base: the live edit stays and
+  keeps acting.
+- **Diverged.** Git changed the map since the edit but does not hold every
+  change the edit made, or changed an entry or field the edit changed to
+  another value. The live edit keeps acting, so a deploy never switches a
+  mapping on its own, and the page marks the map *diverged* until you
+  [settle it](#settling-a-live-edit).
+
+Once an edit has landed:
+
+- **The workspace service removes it once every running replica runs that
+  build.** Until then every replica keeps laying the edit, which changes
+  nothing on a replica that runs the build, so a replica still on an older
+  build, or one that refuses the new build, keeps the edit's value, and git's
+  own changes to that map act there too.
+- **A landed edit never turns diverged.** A build made current in the
+  meantime whose map still equals it keeps it waiting, now for that build.
+  One whose map differs, a further change in git or a rollback, removes the
+  live edit at once, without marking the map *diverged*, and git's map acts on
+  every replica that runs that build.
+- **Only the configured branch lands an edit.** An edit lands, and the
+  workspace service removes a landed edit, only while it runs the branch it is
+  configured with (`INTERBOX_WORKSPACE_GIT_REF`), and only when that map's file
+  loads. A build of
+  [another branch](../deploy/workspace.md#switching-the-branch-an-environment-runs)
+  removes nothing. It clears a landed edit's mark instead, and the edit acts
+  over that build's maps until a build of the configured branch holds it
+  again.
+
+A live edit that no longer loads is *suspended*:
+
+- **The build's map acts instead.** When the map with the live edit no longer
+  loads with a build's maps, for example because another map now claims its
+  sender, every replica runs the build's map, leaves the edit out and logs an
+  error. The workspace service marks the edit *suspended* with the loader's
+  reason. A live edit that acts keeps its sender over a suspended
+  one, so a suspended edit never stops another from acting.
+- **Each later build tries it again.** The workspace service judges the live
+  edits against each later build the same way: it lays the live edits that
+  act first, then the suspended ones one at a time, the earliest edited
+  first. A suspended edit acts again once it loads with that build's maps and
+  the live edits that act. It loses the *suspended* mark, and the workspace
+  service compares it with the build's map as above.
+- **Some writes try it again at once.** Take git, Discard and a
+  [whole-map edit or delete](#editing-a-map) run the same pass against the
+  current build as they write, so a suspended edit whose sender that write
+  freed acts again at once, without waiting for a build.
+- **Approve and entry deletes refuse it.** Approve or an entry delete on a map
+  whose live edit is suspended, a suggested code included, answers `409` with
+  the reason. The assistant's suggestion for that map is still stored. Discard
+  removes the edit, and the build's map acts. A whole-map edit of that map
+  that loads makes it act at once.
+
+### Settling a live edit
+
+**Keep**, **Take git** and **Discard** on the Code mappings page settle a live
+edit:
+
+| action | takes | does |
+|---|---|---|
+| Keep | a diverged map only, and answers `409` for any other | leaves the live edit acting and takes the build's map as its new base, which clears the *diverged* mark. The live edit gets a new `version` |
+| Take git | a diverged map only, and answers `409` for any other | removes the live edit: the build's map acts, and the active replica retries the units waiting on a code that map resolves, as for an approved code |
+| Discard | any live edit, whatever its mark | removes the live edit, and the build's map acts |
+
+- **A previewed branch takes no writes.** While the current build is of
+  another branch than `INTERBOX_WORKSPACE_GIT_REF`, the workspace service
+  answers `409` to every write a person makes on the page: Approve, adding,
+  editing or deleting an entry, saving a map, deleting a map, and Keep. A
+  previewed branch's map must not become a live edit's map or the base the
+  next push merges against. Take git, Discard and Push to git work during a
+  preview.
+- **Any replica reads the live edits.** `GET /api/concept-maps/live-edits`
+  lists the maps with a live edit, each with its mark (`active`, `diverged` or
+  `suspended`), the reason a suspended edit does not act, `pushConflict` (why
+  the last push to git left the map out, or `null`), who made the edit and
+  when, when its map first differed from git (`createdAt`), and whether it
+  has landed (`landed`). `GET /api/concept-maps/<id>/live-edit` adds the live
+  edit's map as `live` with its `version`, and the map of the current build as
+  `git` with its `gitVersion`, whichever build the answering replica runs: the
+  build the workspace service judges the marks against and Keep and Take git
+  check. The replica reads both from PostgreSQL. When the current build's file
+  for the map is not valid JSON or not shaped as a ConceptMap, for example
+  with a `group`, `element` or `target` that is not a list of objects, `git`
+  is `null` and `gitError` carries the loader's reason. Keep and Take git
+  then answer `422`, and Discard settles the map.
+- **Each names what you read.** It sends the live edit's `version`, and Keep
+  and Take git also send `gitVersion`, which identifies the map from git the
+  read showed. When the live edit changed since, or for Keep and Take git the
+  current build holds another map, the answer is `409` saying the map changed
+  and to reload it: reload, look again and decide again. Without `version`, or
+  Keep or Take git without `gitVersion`, the answer is `400`.
+- **The routes.** `POST /api/concept-maps/<id>/keep`, `/take-git` and
+  `/discard` take `{ "version": …, "gitVersion": … }` as that read returned
+  them, go to the workspace service, answer `404` for a map with no live edit,
+  and refuse the dashboard assistant's credential.
+- **Each writes an audit line** to the workspace service's log
+  (`live-edit-kept`, `live-edit-git-taken`, `live-edit-discarded`) with the map
+  as `conceptMap` and the signed-in user's name as `by`.
+
+### Retrying the waiting units
+
+A unit that ends at `error` records the build and the live edits its steps
+read. The active replica retries the units waiting on an approved code:
+
+- **On each new build and each newer live edit.** Each time the active replica
+  starts processing a build, and each time it sees newer live edits, it
+  retries the units at `error` of kind `code/unmapped_observation_code`, in
+  every pipeline it runs, that recorded another build or older live edits and
+  whose code the maps it now runs resolve. It retries them as
+  [Retry](operating.md#retry-and-defer) does, in runs of 1000. One pass runs
+  at a time and reads at most 10 runs; the next pass goes on where it stopped,
+  or from the first unit once the maps move again.
+- **A second pass follows.** A second pass runs 70 seconds after the last new
+  build or newer live edit, from the first unit, for units that were still
+  running against the older maps. 70 seconds is the term of a unit's lease
+  under the default unit timeout: 60 seconds, plus 10 seconds of grace. Each
+  new build or newer live edit within those 70 seconds starts the wait again.
+- **A failed pass runs again.** A pass that fails, for example on a statement
+  that runs longer than 10 seconds, runs again after a delay that grows to at
+  most 5 minutes.
+- **Some units are left for you.** The active replica leaves at `error`, for
+  you to retry, a unit that failed against the maps it runs now, and a unit
+  that recorded nothing: one that ended at `error` before the deployment ran
+  this version, or that the
+  [1.x import](../upgrade/from-1x.md#what-moves-and-what-does-not) brought in
+  at `error`. Its message may have been sent again from its source
+  since, and a retry could then deliver it twice, so retry such a unit
+  yourself on the pipeline's Units page; once its code resolves,
+  `interbox assistant errors triage` lists it with a `retry` command.
+
+### Editing a map
+
+You edit a map one entry at a time, or as a whole. In `clone` mode every edit
+is a live edit, as Approve is. In `worktree` mode the workspace service writes
+it to the map's file. The routes go to the workspace service and refuse the
+dashboard assistant's credential, except `POST …/entries`, which stores the
+assistant's write as a suggested edit.
+
+- **You write an entry without a version.**
+  `POST /api/concept-maps/<id>/entries` takes `sourceCode`, `targetCode`,
+  `targetSystem`, the displays, `equivalence` (any FHIR R4 value) and
+  `comment`, and applies them to the current map. With
+  `"equivalence": "unmatched"` it takes no `targetCode`: the entry records
+  that the code has no target, with the reason in `comment`. The assistant's
+  credential must still name a `targetCode`. In `clone` mode a person's write
+  answers `409` while the current build is of a
+  [previewed branch](#settling-a-live-edit).
+- **Empty fields remove what the map held.** An empty `sourceDisplay` removes
+  the code's display, and a write without one keeps it, so clearing **Source
+  display** in the entry form removes it. The written target carries only the
+  `targetDisplay` and `comment` the write names, so a **Target display** or
+  **Comment** left empty is removed.
+- **A map holds a code in one group only.** The target system picks the
+  group, or creates it. Without one, and for an `unmatched` entry, a code the
+  map holds stays in its group, and a new code goes to the map's only group,
+  or else to the LOINC group, which Interbox creates when the map has none.
+  Writing a code the map holds replaces only the first target of its element,
+  and its other targets and fields stay. A code written into another group
+  keeps its element's fields, with the written target as its only target.
+- **`DELETE /api/concept-maps/<id>/entries/<code>`** removes the code from
+  every group of the map, and the map's suggested edit for that code. It
+  answers `404` naming the map and the code when the map has no entry for it,
+  and `409` when the map's live edit is suspended or, in `clone` mode, the
+  current build is of a previewed branch.
+- **You read a whole map with its version.**
+  `GET /api/concept-maps/<id>/resource` answers
+  `{ "resource": …, "version": … }`: in `clone` mode the live edit's map when
+  there is one, else the current build's map; in `worktree` mode the map's
+  file. `resource` is `null` when there is no map. The `version` is opaque.
+  When the map's file is not valid JSON or not shaped as a ConceptMap and no
+  live edit covers it, the answer is `422`.
+- **`PUT /api/concept-maps/<id>`** takes `{ "resource": …, "version": … }`
+  and replaces the whole map. Creating a map is a `PUT` naming the version a
+  read gave for a map that does not exist. It answers:
+  - `400` unless `resourceType` is `ConceptMap` and `id` is the map's id;
+  - `409` when the map changed since the read or, in `clone` mode, the
+    current build is of a previewed branch;
+  - `422` with the loader's reason when the map would not load with the
+    build's maps and the live edits that act, a map whose `group`, `element`
+    or `target` is not a list of objects included.
+
+  With any of these answers the workspace service stores nothing. When it
+  stores the map, it removes
+  the map's suggested edits for the codes the new map holds and writes an
+  audit line, `concept-map-saved`, with the map as `conceptMap` and the
+  signed-in user's name as `by`.
+- **`DELETE /api/concept-maps/<id>`** takes `{ "version": … }` and deletes the
+  map, with the same `409`, and `404` when there is no map. In `clone` mode,
+  deleting a map the current build has stores a live edit with no map, which
+  acts as the file's removal, and the workspace service pushes it to git as
+  one. Deleting a map only
+  a live edit made removes that live edit, unless a push already wrote the map
+  to git. Then the live edit stays, with no map, and the next push removes the
+  file. Approve and entry writes on a map a live edit deletes answer `409`,
+  and a `PUT` creates it again. The delete removes the map's suggested edits
+  and writes an audit line, `concept-map-deleted`, with the map as
+  `conceptMap` and the signed-in user's name as `by`.
+- **The answers.** In `clone` mode a `PUT` or `DELETE` answers
+  `{ "ok": true, "revision": …, "version": … }` with the map's new version,
+  and an entry delete `{ "ok": true, "revision": … }`. In `worktree` mode a
+  `PUT` writes the map's file in the canonical form Approve writes, a `DELETE`
+  removes the file, and both publish the workspace and answer
+  `{ "ok": true, "file": …, "build": … }`. An entry delete answers
+  `{ "ok": true, "file": … }`. When the workspace does not publish, the answer
+  is `409` and the file stays as written.
+
+### Pushing live edits to git
+
+Git stays where maps travel between environments, so a live edit reaches
+another one through a push to git.
+
+- **Push to git writes the live edits to the workspace repository.** The Code
+  mappings page shows **Push to git** in `clone` mode while edits are on. It
+  sends `POST /api/concept-maps/push` with `{}`, which goes to the workspace
+  service. The workspace service builds one commit in a scratch git worktree
+  of its clone and pushes it with the workspace's own remote and credential
+  (`INTERBOX_WORKSPACE_GIT_URL`, `INTERBOX_WORKSPACE_GIT_KEY`). Its checkout
+  does not move, it publishes no build, and it does not consult
+  `INTERBOX_WORKSPACE_ACCESS`. The key needs write access (see
+  [When the key needs write access](../deploy/workspace.md#when-the-key-needs-write-access)).
+- **One push runs at a time**, also across workspace services: a push holds a
+  lease in PostgreSQL for up to 15 minutes and checks it is still its own
+  before it records its links, before each write to the remote, and before it
+  takes links back.
+- **A push carries every live edit that acts**, active or diverged. The push
+  leaves a suspended edit out and names it. A landed edit that waits for the
+  replicas adds nothing, and the push never carries a suggested edit.
+- **The push merges each map three ways.** It merges the base, the live edit
+  and the map at the tip of the base branch, entry by entry and top-level
+  field by field. A clean merge goes into the commit, in the file format
+  Approve writes, and the push removes a map the live edit deleted. So a push never
+  undoes what the base branch gained since the deployed build, and a map
+  whose merge equals the base branch's map adds nothing.
+- **The push writes each map into the file that holds it** on the base
+  branch, in a subfolder of `src/terminology/concept-maps/` too. A map the
+  base branch lacks goes into `src/terminology/concept-maps/<id>.json`.
+- **The push leaves out a map that conflicts.** When the base branch changed
+  an entry or a field the live edit also changed, to another value, the push
+  leaves the map out and names it in the answer, and its live edit carries
+  `pushConflict` with the entries and fields in conflict. The push leaves out
+  a clean merge that would not load with the base branch's other maps the
+  same way, its mark carrying the loader's reason. A push marks again only the
+  maps it carries, so a map that merges cleanly loses its mark, and a
+  suspended map keeps its mark until a push merges it. Once you deploy a build
+  with the base branch's change, the map is *diverged*: Keep makes the next
+  push carry the live edit's value, and Take git drops the live edit.
+- **A push remembers each map it sent.** It records on each live edit it
+  carried, or found the base branch already holding, one link per push: the
+  base it merged against and the live edit's map it sent. A push whose map
+  equals that base adds none. The push records the links before the commit
+  leaves, and when a live edit changed while it built the commit, it builds
+  the commit again. Once git holds a push, the next push merges with that
+  push's map in place of the base and forgets the links after it, and a build
+  of `INTERBOX_WORKSPACE_GIT_REF` that holds it makes it the edit's base. So
+  an entry you revert or remove after a push, before the deploy that carries
+  the push, keeps acting and goes out with the next push, and a deploy that
+  holds only the first of two pushes does not bring back what the second
+  removed.
+- **In `pr` mode, the default,** the push rebuilds the branch
+  `terminology/<ref>`, where `<ref>` is `INTERBOX_WORKSPACE_GIT_REF`, as the
+  base branch's tip plus one commit, and pushes it with `--force-with-lease`
+  against the tip `git ls-remote` reported. Open a pull request from it into
+  the base branch. With nothing left to push, the push deletes the branch,
+  under the same lease, which closes its pull request, so the pull request
+  always shows everything not yet merged and nothing discarded. The branch
+  belongs to Interbox: a commit you add to it by hand is gone at the next
+  push, and a reviewer may see it replaced while reading. When the branch
+  changed on the remote between the listing and the push, git refuses the
+  push: push again.
+- **In `direct` mode** the push lands one commit on the base branch's tip.
+  When the base branch moves in between, it fetches the new tip, merges again
+  and pushes again, three attempts in all. The Repository screen refuses to
+  commit to the tracked branch or the default branch. This push does not,
+  because a setting chose it.
+- **The base branch** is `INTERBOX_CONCEPT_MAP_PUSH_BASE` when set, or else
+  `INTERBOX_WORKSPACE_GIT_REF`, the branch the deployment tracks. A deployment
+  that tracks a tag pushes onto the remote's default branch in `pr` mode, and
+  in `direct` mode refuses the push until `INTERBOX_CONCEPT_MAP_PUSH_BASE`
+  names a branch.
+- **The answer** is `{ mode, base, branch, commit, compareUrl, pushed,
+  leftOut, authors, branchDeleted }`. `commit` is `null` when there was
+  nothing to push, and then the push writes no commit. `branchDeleted` is
+  `true` when that push deleted the `pr` branch from the remote, and `false`
+  otherwise. `compareUrl` links a GitHub remote's comparison of the branch
+  with its base when a `pr` push wrote a commit, and is `null` otherwise.
+  `pushed` names the maps in the commit, `leftOut` the maps left out, each
+  with `reason` `push-conflict` or `suspended`, and `authors` the people whose
+  live edits the commit carries. The push makes the commit under the identity the
+  Repository screen commits under, and lists those people as `Edited-by:`
+  trailers, with the time of the push as `Pushed-at:`, so two pushes of the
+  same maps write different commits.
+- **A refused push answers `409`** with `error`:
+  - when the remote refuses the push, with git's message, such as a hook's or
+    the lease's;
+  - when another push is running, or this one outlived its lease;
+  - when the live edits kept changing while the workspace service built the
+    commit;
+  - when edits are off;
+  - in `worktree` mode, where there are no live edits and the developer
+    commits;
+  - in `direct` mode on a tag without a base branch;
+  - in `pr` mode when `INTERBOX_CONCEPT_MAP_PUSH_BRANCH` names the base, the
+    tracked ref or the remote's default branch.
+
+  The dashboard assistant's credential gets `403`.
+- **What a refused push keeps.** A push whose refs the remote rejects, as
+  git's `! [rejected]` line reports, puts back the links it recorded, and then
+  drops a deletion of a map git never had. The conflict marks stay. A push
+  that lost its lease records no links and takes none back. Any other failed
+  push keeps its links, a timeout or a key without write access included. A
+  link whose map git does not hold keeps the live edit from landing until a
+  later push forgets that link.
+- **Each push that succeeds writes an audit line**, `live-edits-pushed`, with
+  the signed-in user's name as `by`.
+- **The live edits land after the merge.** Once you merge the pushed changes
+  into the branch the deployment tracks and deploy a build with them, git
+  holds each live edit's changes and the edit lands as
+  [described above](#live-edits-and-new-builds), a map the push merged with the
+  base branch's own changes included. A deployment that tracks a tag keeps its
+  live edits until it runs a tag that contains them.
+
+The variables that set the push's mode, base branch and branch are under
+[Environment](operating.md#environment) in Operating pipelines.
+
+### Turning edits off
+
+`INTERBOX_CONCEPT_MAP_EDITS_ENABLED=false`, set on the workspace service,
+refuses every approval, every suggestion, every
+[entry delete, whole-map edit and map delete](#editing-a-map), Keep, Take git
+and Discard, and Push to git with `409`, in either mode. The live edits stored
+before keep acting, and each new build still judges them as it does with edits
+on.

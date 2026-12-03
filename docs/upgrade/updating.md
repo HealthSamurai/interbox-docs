@@ -34,6 +34,37 @@ top of its release under **Upgrade Notes**.
 > fingerprints into a 2.0 pipeline while every engine is stopped. Follow
 > [Upgrading from 1.x](from-1x.md) for it.
 
+## Upgrading from 2.5.5 or older
+
+The new version lets people change concept maps from the dashboard: on a
+`clone` deployment a change on the Code mappings page acts on every replica at
+once as a [live edit](../operate/dashboard.md#approving-a-code), and
+[Push to git](../operate/dashboard.md#pushing-live-edits-to-git) writes it to
+the workspace repository.
+
+- **To keep the Code mappings page read-only, turn edits off before the new
+  version runs.** Edits are on unless `INTERBOX_CONCEPT_MAP_EDITS_ENABLED` is
+  `false` or `0`. With edits on, every signed-in user, at every
+  `INTERBOX_WORKSPACE_ACCESS` level, `read` included, can change the Code
+  mappings and push them to git. Set `INTERBOX_CONCEPT_MAP_EDITS_ENABLED=false`
+  on the workspace service
+  ([Turning edits off](../operate/dashboard.md#turning-edits-off)).
+- **Check the workspace's concept maps before upgrading.** A concept-map file
+  whose `group`, `element` or `target` is not a list of objects no longer
+  loads: Interbox reports it as not shaped as a ConceptMap.
+- **Push live edits to git before you roll the image back.** In `pr` mode,
+  merge the pull request too. An image older than the new version runs every
+  live-edited map as git has it, and says nothing: the live edits stop acting,
+  without being deleted. See
+  [Rolling back](#rolling-back).
+- **Retry the units that already wait on an observation code yourself.** A
+  unit at `error` on `code/unmapped_observation_code` from before the upgrade
+  recorded no maps, so Interbox does not retry it once its code is approved
+  ([Retrying the waiting units](../operate/dashboard.md#retrying-the-waiting-units)).
+  `interbox assistant errors triage` lists those whose code resolves, with a
+  `retry` command. Check that each one's message was not sent again from its
+  source before you run it.
+
 ## Upgrading from 2.4.x or older
 
 From 2.5.0 every ready replica ingests, one replica processes, and a workspace
@@ -262,6 +293,11 @@ expect. So:
   a schema it may not expect.
 - Roll the image tag back only when the version gap applied no migration (e.g. a
   same-series revert), or restore the database from backup alongside it.
+- Push live edits to git before rolling the image back to 2.5.5 or older, and
+  in `pr` mode merge the pull request. Such an image runs every live-edited
+  map as git has it, and says nothing: the live edits stop acting, without
+  being deleted. See
+  [Upgrading from 2.5.5 or older](#upgrading-from-255-or-older).
 - Test upgrades in staging first, especially across a major version, where the
   workspace SDK moves too.
 - Before reverting a workspace that uses `withFhirPathPatch()` to an SDK

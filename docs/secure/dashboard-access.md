@@ -15,7 +15,9 @@ port. It does not decide who can reach it.
 > There is no built-in RBAC. Everyone who signs in gets everything the dashboard
 > is configured to allow, including editing the workspace if you have turned
 > that on. That setting is `INTERBOX_WORKSPACE_ACCESS`, and it defaults to
-> read-only. See [The workspace](../deploy/workspace.md).
+> read-only. Concept maps are the exception: everyone who signs in can change
+> them while `INTERBOX_CONCEPT_MAP_EDITS_ENABLED` is on, its default. See
+> [The workspace](../deploy/workspace.md#what-the-dashboard-may-do).
 
 ## Signing in
 
@@ -538,13 +540,16 @@ effect at once, and neither needs a restart or a configuration change.
 A grant reaches real data. It reads message content, which is PHI: each
 pipeline's units, their attributes and error messages, each unit's stored value,
 and the payload of each of its items that is waiting to be sent or was rejected.
-It also writes. It can update the workspace checkout, rewrite clinical code
-translation, and Retry and Defer units.
+It also writes. It can update the workspace checkout, change clinical code
+translation (in `clone` mode only as a suggestion that acts once a person
+approves it), and Retry and Defer units.
 
-A grant reaches eleven route shapes, matched by method and path, and nothing
-outside them. Seven read:
+A grant reaches twelve route shapes, matched by method and path, and nothing
+outside them. Eight read:
 
 - `GET /api/unmapped-codes` and `GET /api/terminology/loinc`
+- `GET /api/concept-maps/:map/entries` (a map's entries, with its suggested
+  ones)
 - `GET /api/repository`
 - `GET /api/pipelines` and `GET /api/pipelines/:name/units`
 - `GET /api/units/:id` (the unit with its stored value) and
@@ -555,13 +560,21 @@ Four write:
 
 - `POST /api/repository/pull`: updates the workspace service's checkout and
   publishes it to the replicas
-- `POST /api/concept-maps/:map/entries`: rewrites clinical code translation
+- `POST /api/concept-maps/:map/entries`: in `clone` mode, stores a suggested
+  translation that acts only once a person approves it on the dashboard; in
+  `worktree` mode, rewrites clinical code translation
+  (see [Approving a code](../operate/dashboard.md#approving-a-code))
 - `POST /api/pipelines/:name/units/retry` and
   `POST /api/pipelines/:name/units/defer`: Retry or Defer units, up to 1000
   per request; a Retry re-queues a unit already sent, too
 
 Nothing else is reachable: no SQL console, no workspace actions, no repository
 file writes, no deleting a 2.0 unit's items, and no assistant route.
+
+With sign-in [turned off](#turning-it-off) there is no session to tie a grant
+to, so Interbox mints none, and the API cannot tell the assistant's requests from a
+person's. Its approvals then act at once, as a person's do: in `clone` mode the
+workspace service stores them as live edits.
 
 The grant does not stop a crafted message from reaching the agent, and it does
 not stop the agent from acting within the routes it can already reach. It bounds
