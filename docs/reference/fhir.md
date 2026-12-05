@@ -1,3 +1,7 @@
+---
+description: 'The /fhir subpath of @health-samurai/interbox: generated FHIR R4 resource and datatype interfaces, profile classes and the runtime helpers those classes use.'
+---
+
 # `/fhir`
 
 ```ts

@@ -1,3 +1,7 @@
+---
+description: 'Reference of the @health-samurai/interbox package: its subpaths and root exports for pipelines, HL7v2, XML, Aidbox, FHIR, Postgres, files, env and errors.'
+---
+
 # `@health-samurai/interbox`
 
 ## Subpaths
