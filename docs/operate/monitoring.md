@@ -53,10 +53,10 @@ The screenshots show the dashboard during a local benchmark run that delivers HL
 messages over MLLP to a test Aidbox.
 
 {% carousel %}
-![Overview row of the Interbox operations dashboard: ingest and sent rates, queue age, delivery p95 and unit errors, with pipeline flow, backlog age and delivery latency charts and the pipeline summary table](../../assets/operations-dashboard-overview.png)
-![Replica and queue health row showing one active replica and current queue data, above the processing and delivery queue depths and the sender decision charts](../../assets/operations-dashboard-queues.png)
-![Latency breakdown row: delivery p95 by pipeline, age at claim, engine operation duration and the sender time by phase chart with its deliver.http, deliver.sql and deliver.run shares](../../assets/operations-dashboard-latency.png)
-![Worker diagnostics and runtime resources rows: workers not running, worker restarts, engine CPU, resident memory and worker event loop delay](../../assets/operations-dashboard-runtime.png)
+![Overview row of the Interbox operations dashboard: ingest and sent rates, queue age, delivery p95 and unit errors, with pipeline flow, backlog age and delivery latency charts and the pipeline summary table](../../assets/operations-dashboard-overview.avif)
+![Replica and queue health row showing one active replica and current queue data, above the processing and delivery queue depths and the sender decision charts](../../assets/operations-dashboard-queues.avif)
+![Latency breakdown row: delivery p95 by pipeline, age at claim, engine operation duration and the sender time by phase chart with its deliver.http, deliver.sql and deliver.run shares](../../assets/operations-dashboard-latency.avif)
+![Worker diagnostics and runtime resources rows: workers not running, worker restarts, engine CPU, resident memory and worker event loop delay](../../assets/operations-dashboard-runtime.avif)
 {% endcarousel %}
 
 - **Pipeline summary** shows rates, queue age, delivery p95 and queue state.
