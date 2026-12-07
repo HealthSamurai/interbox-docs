@@ -9,6 +9,32 @@ Each release ships the engine image and the SDK under one version.
 
 ## December 2026
 
+### 2.7.0
+
+_7 December 2026_
+
+**Upgrade notes**
+
+* Replace `bun run hl7v2:simulator` with `bun run traffic-generator` in the workspace, and find its README in `utils/traffic-generator/`. The traffic generator that sends synthetic HL7v2 to the MLLP port now ships with the workspace template under the new name. See [Quick start](get-started/quick-start.md).
+
+**Features**
+
+* **[Webhooks behind an Aidbox App](guides/webhooks.md)**: `webhookSource({ aidboxApp: true })` accepts calls that Aidbox forwards as an App call after it checks the sending system's OAuth token and access policy. The source stores the call's `request.resource`. It answers `400` to a body that is not an App call and counts it as `undecodable`.
+* **[Input errors](concepts/errors.md)**: a step before the store can throw `domainError("input", …)` for input that can never pass. A webhook source answers `422` with an `OperationOutcome`, MLLP answers `AE`, and the refusal is counted as `input_error`. Other throws still answer `500`, so existing webhook pipelines answer as before.
+* **[Monitoring pipelines](operate/monitoring.md)**: a new page covers metrics, traces and alerts. Set `OTEL_EXPORTER_OTLP_ENDPOINT` and the engine exports metrics and traces over OTLP/HTTP. The page ships a Grafana operations dashboard as JSON and Prometheus alerting rules.
+* **[Trace a delivery to Aidbox](operate/monitoring.md#trace-a-delivery-to-aidbox)**: the built-in `aidbox()` sender forwards the W3C `traceparent` on FHIR requests, so one trace shows the Interbox send and the Aidbox operation. A custom sender reads the header from `ctx.traceparent`.
+* **[Workspace telemetry](operate/monitoring.md#workspace-telemetry)**: `defineSignal` declares a workspace's own counters, histograms, spans and log events, and `telemetry(ctx)` records them through the engine's exporter.
+
+**Improvements**
+
+* Interbox writes a unit's search text once, when it stores the unit, and its later status changes no longer rewrite the trigram index. This lowers the write cost of pipelines that declare `search: "trgm"`. Unit search, facets and queue reads also run faster. See [System requirements](deploy/requirements.md).
+* A webhook source logs each `500` with the kind of the outermost `domainError`. It logs at ERROR when the operator has to fix the fault, and at WARN for a `system` error. See [Errors](concepts/errors.md).
+* The unit inspector shows a C-CDA document's narrative inside each section on **Sections**, next to its entries, and no longer has a separate **Document** tab. See [The dashboard](operate/dashboard.md).
+
+**Bug fixes**
+
+* Fixed `versionGuard` not recreating a resource that had been deleted in Aidbox 2611 or later.
+
 ### 2.6.0
 
 _3 December 2026_

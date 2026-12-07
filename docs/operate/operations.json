@@ -1,0 +1,2984 @@
+{
+  "title": "Interbox Operations",
+  "uid": "interbox-operations",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 14,
+  "tags": [
+    "interbox",
+    "operations"
+  ],
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Prometheus",
+          "value": "prometheus"
+        }
+      },
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(interbox_engine_active, job)",
+        "query": {
+          "query": "label_values(interbox_engine_active, job)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "pipeline",
+        "label": "Pipeline",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(interbox_pipeline_parked{job=~\"$service\"}, interbox_pipeline)",
+        "query": {
+          "query": "label_values(interbox_pipeline_parked{job=~\"$service\"}, interbox_pipeline)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "window",
+        "label": "Rate window",
+        "type": "custom",
+        "query": "5m,15m,1h,6h,24h",
+        "current": {
+          "text": "5m",
+          "value": "5m"
+        },
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "5m",
+            "value": "5m",
+            "selected": true
+          },
+          {
+            "text": "15m",
+            "value": "15m",
+            "selected": false
+          },
+          {
+            "text": "1h",
+            "value": "1h",
+            "selected": false
+          },
+          {
+            "text": "6h",
+            "value": "6h",
+            "selected": false
+          },
+          {
+            "text": "24h",
+            "value": "24h",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 29,
+      "title": "Ingest",
+      "description": "Committed inbound units per second for the selected pipelines",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: units/s",
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 36
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (job) (sum by (job, interbox_pipeline, interbox_transition) (rate(interbox_pipeline_units_total{interbox_transition=\"received\",job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window])))) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "title": "Sent",
+      "description": "Units reaching Sent per second, including bridge and zero-item completions",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: units/s",
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 36
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (job) (sum by (job, interbox_pipeline, interbox_transition) (rate(interbox_pipeline_units_total{interbox_transition=\"sent\",job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window])))) and on (job) (max by (job) ((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "title": "Queue age",
+      "description": "Oldest queue entry across the selected pipelines\nA capped sample is a lower bound",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 36
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job) (max by (job, interbox_pipeline, interbox_queue, interbox_state) (((last_over_time(interbox_pipeline_queue_oldest_age_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_state!=\"all\"}[2h]) > 0) or (last_over_time(interbox_pipeline_queue_oldest_age_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_state!=\"all\"}[2h]) and on (job, instance, interbox_pipeline, interbox_queue) (last_over_time(interbox_pipeline_queue_capped{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == 0))) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h]))))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "title": "p95 latency",
+      "description": "Highest delivery p95 among the selected pipelines\nAbove 7 days means at least one pipeline exceeds the histogram range",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "min": 0,
+          "decimals": 1,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Above 7 days",
+                  "color": "orange",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 36
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(((max by (job) (histogram_quantile(0.95, sum by (job, le, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))) unless ((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])))))) unless on (job) (max by (job) (((((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) > 0)) == 1))) and on (job) (max by (job) ((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))))) or (-1 * (max by (job) (((((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) > 0)) == 1)) and on (job) (max by (job) ((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1)))))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "title": "Unit errors",
+      "description": "Estimated number of times units entered the error state in the selected time range\nThe count uses counter samples and may miss errors before the first sample\nA dash means the count could not be determined",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0,
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 36
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "expr": "(sum by (job) (\n  increase(interbox_pipeline_units_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_transition=\"error\"}[$__range])\n) > 0)\nor\n((0 * max by (job) (\n  count_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[$__range])\n)) unless on (job) (\n  max by (job) (max_over_time(interbox_pipeline_last_error_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$__range]))\n    > time() - ${__range_s}\n))"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "title": "Pipeline flow",
+      "description": "Committed units per second\nReceived includes accepted units that were skipped during intake",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: units/s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^received — /"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^processed — /"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^sent — /"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^error — /"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, interbox_transition) (sum by (job, interbox_pipeline, interbox_transition) (rate(interbox_pipeline_units_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window])))",
+          "legendFormat": "{{interbox_transition}} — {{job}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Backlog age",
+      "description": "Oldest observed entry by queue and installation\nA capped snapshot is a lower bound",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 8,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^processing — /"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, interbox_queue) (max by (job, interbox_pipeline, interbox_queue, interbox_state) (((last_over_time(interbox_pipeline_queue_oldest_age_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_state!=\"all\"}[2h]) > 0) or (last_over_time(interbox_pipeline_queue_oldest_age_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_state!=\"all\"}[2h]) and on (job, instance, interbox_pipeline, interbox_queue) (last_over_time(interbox_pipeline_queue_capped{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == 0))) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h]))))",
+          "legendFormat": "{{interbox_queue}} — {{job}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Delivery latency p95",
+      "description": "Highest pipeline delivery p95 by installation\nGaps can indicate a pipeline outside the measurable range",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 8,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by (job) (histogram_quantile(0.95, sum by (job, le, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))) unless ((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])))))) unless on (job) (max by (job) (((((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) > 0)) == 1))",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "title": "Pipeline summary",
+      "description": "Review pipeline activity and queue state at the end of the selected range\nSelect a pipeline name to filter the dashboard or inspect sender outcomes",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "P",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "expr": "(max by (job, pipeline_key, interbox_pipeline, pipeline_name) (label_join(label_join(last_over_time(interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"), \"pipeline_name\", \"\", \"interbox_pipeline\"))\n  and on () (count(group by (job) (last_over_time(interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]))) == 1))\nor\n(max by (job, pipeline_key, interbox_pipeline, pipeline_name) (label_join(label_join(last_over_time(interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"), \"pipeline_name\", \"\", \"pipeline_key\"))\n  and on () (count(group by (job) (last_over_time(interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]))) > 1))"
+        },
+        {
+          "refId": "A",
+          "expr": "max by (pipeline_key) (label_join((((sum by (job, interbox_pipeline) (rate(interbox_pipeline_units_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_transition=\"received\"}[$window]))) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))))), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"))",
+          "format": "table",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (pipeline_key) (label_join((((sum by (job, interbox_pipeline) (rate(interbox_pipeline_units_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_transition=\"sent\"}[$window]))) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))))), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"))",
+          "format": "table",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (pipeline_key) (label_join((max by (job, interbox_pipeline) (max by (job, interbox_pipeline, interbox_queue, interbox_state) (((last_over_time(interbox_pipeline_queue_oldest_age_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_state!=\"all\"}[2h]) > 0) or (last_over_time(interbox_pipeline_queue_oldest_age_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_state!=\"all\"}[2h]) and on (job, instance, interbox_pipeline, interbox_queue) (last_over_time(interbox_pipeline_queue_capped{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == 0))) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h]))))), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"))",
+          "format": "table",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "expr": "max by (pipeline_key) (label_join(((((histogram_quantile(0.95, sum by (job, le, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))) unless ((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) or (-1 * (((((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) > 0)) == 1))) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))))), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"))",
+          "format": "table",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "E",
+          "expr": "max by (pipeline_key) (label_join((((clamp_min(time() - max by (job, interbox_pipeline) (last_over_time(interbox_pipeline_last_error_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[24h])),0)) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))))) or ((-1 + 0 * (max by (job, interbox_pipeline) (interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}))) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))))), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"))",
+          "format": "table",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "F",
+          "expr": "max by (pipeline_key) (label_join(((2 * (max by (job, interbox_pipeline) (last_over_time(interbox_pipeline_paused{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])))) + (max by (job, interbox_pipeline) (last_over_time(interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])))))\nor (4 + 0 * max by (job, interbox_pipeline) (last_over_time(interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h])))), \"pipeline_key\", \" / \", \"job\", \"interbox_pipeline\"))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "pipeline_key",
+            "mode": "outerTabular"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #P": true,
+              "Time #P": true,
+              "Time #A": true,
+              "Time #B": true,
+              "Time #C": true,
+              "Time #D": true,
+              "Time #E": true,
+              "Time P": true,
+              "Time A": true,
+              "Time B": true,
+              "Time C": true,
+              "Time D": true,
+              "Time E": true,
+              "pipeline_key": true,
+              "Time #F": true,
+              "Time F": true
+            },
+            "indexByName": {
+              "pipeline_name": 0,
+              "interbox_pipeline": 1,
+              "job": 2,
+              "Value #A": 4,
+              "Value #B": 5,
+              "Value #C": 6,
+              "Value #D": 7,
+              "Value #E": 8,
+              "Value #F": 3
+            },
+            "renameByName": {
+              "interbox_pipeline": "Pipeline",
+              "Value #A": "Ingest",
+              "Value #B": "Sent",
+              "Value #C": "Queue age",
+              "Value #D": "Delivery p95",
+              "Value #E": "Last error age",
+              "pipeline_name": "Pipeline name",
+              "job": "Installation",
+              "Value #F": "State"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ingest"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: units/s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sent"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: units/s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Queue age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last error age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "No event observed",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Delivery p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "Above 7 days",
+                        "color": "orange",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pipeline"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Installation"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pipeline name"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 360
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Filter to this pipeline",
+                    "url": "/d/interbox-operations/interbox-operations?${__url_time_range}&var-service=${__data.fields[\"Installation\"]:percentencode}&${datasource:queryparam}&${window:queryparam}&var-pipeline=${__data.fields[\"Pipeline\"]:percentencode}"
+                  },
+                  {
+                    "title": "Inspect sender outcomes",
+                    "url": "/d/interbox-operations/interbox-operations?${__url_time_range}&var-service=${__data.fields[\"Installation\"]:percentencode}&${datasource:queryparam}&${window:queryparam}&var-pipeline=${__data.fields[\"Pipeline\"]:percentencode}&viewPanel=2"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Queue data current",
+                        "color": "text",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "Parked",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "Paused",
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "3": {
+                        "text": "Paused",
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "4": {
+                        "text": "Queue data unavailable",
+                        "color": "orange",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Inspect queue data",
+                    "url": "/d/interbox-operations/interbox-operations?${__url_time_range}&var-service=${__data.fields[\"Installation\"]:percentencode}&${datasource:queryparam}&${window:queryparam}&var-pipeline=${__data.fields[\"Pipeline\"]:percentencode}&viewPanel=19"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Queue age",
+            "desc": true
+          }
+        ],
+        "cellHeight": "sm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 7
+      }
+    },
+    {
+      "id": 101,
+      "title": "Replica and queue health",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "Processing replica",
+      "description": "One active replica processes and sends work\nMultiple active replicas cause Grafana to hide shared queue values",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 4,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No active replica",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "One active",
+                  "color": "green",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Multiple active",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by (job) ((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1)))) or (2 * (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) > bool 1)) or (0 * max by (job) (max_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[24h])))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Queue data",
+      "description": "Current means the active replica recently read queue depths and ages from PostgreSQL\nUnavailable means the queue values cannot be trusted",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 23,
+        "w": 4,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Unavailable",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Current",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by (job) ((((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))))) > bool 0) or (0 * max by (job) (max_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[24h])))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Ownership by replica",
+      "description": "Both replicas can receive input\nThe active replica alone processes and sends",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 6,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Standby",
+                  "color": "blue",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Active",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "rowHeight": 0.85,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))",
+          "legendFormat": "{{instance}} — {{job}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Heartbeat age by replica",
+      "description": "Time since each replica last wrote a heartbeat to PostgreSQL",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 23,
+        "w": 5,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clamp_min(time() - interbox_engine_heartbeat_last_success_seconds{job=~\"$service\"}, 0)",
+          "legendFormat": "{{job}} — {{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Queue sample age",
+      "description": "Seconds since the last successful database read by the active replica\nA missing or old sample is a telemetry fault",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 23,
+        "w": 5,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clamp_min(time() - (last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h]) and on (job, instance) ((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1)))), 0)",
+          "legendFormat": "{{job}} — {{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "title": "Queues and delivery outcomes",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 3,
+      "title": "Processing queue depth",
+      "description": "Due and backoff units\nA due unit can still be held by ordering or a staged copy\nA capped snapshot omits zero-valued states because their true values are unknown",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, interbox_pipeline, interbox_state) (((last_over_time(interbox_pipeline_queue_depth{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_queue=\"processing\",interbox_state!=\"all\"}[2h]) > 0) or (last_over_time(interbox_pipeline_queue_depth{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_queue=\"processing\",interbox_state!=\"all\"}[2h]) and on (job, instance, interbox_pipeline, interbox_queue) (last_over_time(interbox_pipeline_queue_capped{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == 0))) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_state}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Delivery queue depth",
+      "description": "Items grouped by untried, waiting and retrying\nA capped snapshot omits zero-valued states because their true values are unknown",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, interbox_pipeline, interbox_state) (((last_over_time(interbox_pipeline_queue_depth{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_queue=\"delivery\",interbox_state!=\"all\"}[2h]) > 0) or (last_over_time(interbox_pipeline_queue_depth{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_queue=\"delivery\",interbox_state!=\"all\"}[2h]) and on (job, instance, interbox_pipeline, interbox_queue) (last_over_time(interbox_pipeline_queue_capped{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == 0))) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_state}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Queue sample at limit",
+      "description": "1 means depth and age are lower bounds\nEach snapshot inspects up to 10,000 entries per queue and pipeline",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, interbox_pipeline, interbox_queue) (last_over_time(interbox_pipeline_queue_capped{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_queue}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Paused or parked pipelines",
+      "description": "Paused is a stored operator choice\nParked is a replica's workspace validation result",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, interbox_pipeline) (last_over_time(interbox_pipeline_paused{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) and on (job, instance) (((((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))) and on (job) (count by (job) (((last_over_time(interbox_engine_active{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) == 1))) and on (job, instance) ((last_over_time(interbox_pipeline_queue_snapshot_up{job=~\"$service\"}[2h]) == 1) and on (job, instance) ((time() - last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))) and on (job, instance, interbox_pipeline) (last_over_time(interbox_pipeline_queue_pipeline_snapshot_at_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[2h]) == on (job, instance) group_left last_over_time(interbox_pipeline_queue_snapshot_last_success_seconds{job=~\"$service\"}[2h])))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — paused"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (job, interbox_pipeline) (interbox_pipeline_parked{job=~\"$service\",interbox_pipeline=~\"$pipeline\"})",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — parked"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Sender decision volume",
+      "description": "Committed sender item decisions per second\nTotal includes sent, retry, wait, rejected and dropped",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: items/s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, interbox_pipeline, interbox_outcome) (rate(interbox_pipeline_sender_outcomes_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_outcome}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (job, interbox_pipeline) (rate(interbox_pipeline_sender_outcomes_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — total",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "title": "Sender retry and rejection share",
+      "description": "Share of all committed sender item decisions by pipeline\nA retry is a decision to try again and a rejection is terminal\nGaps indicate no decisions or too few samples to count an outcome",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 44,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum by (job, interbox_pipeline, interbox_outcome) (rate(interbox_pipeline_sender_outcomes_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_outcome=~\"retry|rejected\"}[$window])) > 0)\n  or ((label_replace(0 * (sum by (job, interbox_pipeline) (rate(interbox_pipeline_sender_outcomes_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))), \"interbox_outcome\", \"retry\", \"job\", \".*\") or label_replace(0 * (sum by (job, interbox_pipeline) (rate(interbox_pipeline_sender_outcomes_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))), \"interbox_outcome\", \"rejected\", \"job\", \".*\")) unless on (job, interbox_pipeline, interbox_outcome) (max by (job, interbox_pipeline, interbox_outcome) (max_over_time(interbox_pipeline_sender_last_outcome_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_outcome=~\"retry|rejected\"}[$window])) > time() - $window)))\n/ on (job, interbox_pipeline) group_left () (sum by (job, interbox_pipeline) (rate(interbox_pipeline_sender_outcomes_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window])) > 0)",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Sender item throughput",
+      "description": "Items queued by processing and items written by the sender per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: items/s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, interbox_pipeline, interbox_transition) (rate(interbox_pipeline_items_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_transition}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Input refusals",
+      "description": "Refused inputs per second, grouped by source refusal reason",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 51,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: inputs/s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, interbox_pipeline, interbox_reason) (rate(interbox_pipeline_source_refusals_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_reason}}"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "title": "Time since last retry or rejection",
+      "description": "Latest event across selected pipelines within 24 hours\nA dash means telemetry is unavailable",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 12,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No event observed",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "expr": "(clamp_min(time() - max by (job) (last_over_time(interbox_pipeline_sender_last_outcome_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[24h])), 0) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))))) or (-1 + 0 * (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))))"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "title": "Time since last input refusal",
+      "description": "Latest event across selected pipelines within 24 hours\nA dash means telemetry is unavailable",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 58,
+        "w": 12,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No event observed",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "expr": "(clamp_min(time() - max by (job) (last_over_time(interbox_pipeline_source_last_refusal_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[24h])), 0) and on (job) (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15))))) or (-1 + 0 * (max by (job) (((time() - last_over_time(interbox_engine_active_observed_at_seconds{job=~\"$service\"}[2h])) <= on (job, instance) (2 * last_over_time(interbox_engine_export_interval_seconds{job=~\"$service\"}[2h]) + 15)))))"
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "title": "Latency breakdown",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 35,
+      "title": "Delivery p95 by pipeline",
+      "description": "Unit creation through the sender's successful transaction that closes the unit at sent\nThe percentile is omitted when the overflow panel is 1",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 16,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (job, le, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))) unless ((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))",
+          "legendFormat": "{{interbox_pipeline}} — {{job}}"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "title": "p95 above the measurable range",
+      "description": "1 when p95 exceeds the histogram's largest finite bucket\nThe numeric p95 panel omits those observations",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 63,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(((sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline) (rate(interbox_pipeline_delivery_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) > 0)",
+          "legendFormat": "Delivery — {{job}} — {{interbox_pipeline}}"
+        },
+        {
+          "refId": "B",
+          "expr": "(((sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) > 0)",
+          "legendFormat": "Claim age — {{job}} — {{interbox_pipeline}} — {{interbox_queue}}"
+        },
+        {
+          "refId": "C",
+          "expr": "label_replace(((((sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=~\"10([.]0+)?\"}[$window]))) > bool (0.05 * sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=\"+Inf\"}[$window]))))) and (sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=\"+Inf\"}[$window])) > 0)), \"interbox_operation\", \"$1 $2\", \"interbox_operation\", \"([^.]+)\\\\.(.+)\")",
+          "legendFormat": "Operation — {{job}} — {{interbox_pipeline}} — {{interbox_operation}}"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Age at claim p95",
+      "description": "Age of entries loaded after a successful claim, including retries\nThe percentile is omitted when the overflow panel is 1",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (job, le, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))) unless ((sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=~\"604800([.]0+)?\"}[$window]))) > (0.05 * sum by (job, interbox_pipeline, interbox_queue) (rate(interbox_pipeline_queue_claim_age_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",le=\"+Inf\"}[$window]))))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_queue}}"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Engine operation duration p95",
+      "description": "Elapsed operation time, including waits\nSuccessful operations only\nThe percentile is omitted when the overflow panel is 1",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((histogram_quantile(0.95, sum by (job, le, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\"}[$window]))) unless ((sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=\"+Inf\"}[$window])) - sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=~\"10([.]0+)?\"}[$window]))) > (0.05 * sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_bucket{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_failed=\"false\",le=\"+Inf\"}[$window]))))), \"interbox_operation\", \"$1 $2\", \"interbox_operation\", \"([^.]+)\\\\.(.+)\")",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_operation}}"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "title": "Sender time by phase",
+      "description": "Share of each export period the sender spent in each phase, per pipeline\ndeliver.http: at least one HTTP request to the destination in flight\ndeliver.sql: the delivery's own queue and state queries; deliver.run: the rest of the sender function\nidle: no work or paused; backoff: after a failed cycle\nA share near 1 for sleep means the sender waited, near 1 for a phase means that phase was the bottleneck",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by (job, interbox_pipeline, interbox_operation) (rate(interbox_engine_operation_duration_seconds_sum{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_operation=~\"sender[.](pick|load|deliver[.](http|sql|run)|commit|waiting)\"}[$window])), \"interbox_operation\", \"$1\", \"interbox_operation\", \"sender[.](.+)\")",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — {{interbox_operation}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (job, interbox_pipeline, interbox_reason) (rate(interbox_pipeline_loop_sleep_seconds_sum{job=~\"$service\",interbox_pipeline=~\"$pipeline\",interbox_worker_role=\"sender\"}[$window]))",
+          "legendFormat": "{{job}} — {{interbox_pipeline}} — sleep {{interbox_reason}}"
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "title": "Sources and workspace",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 87,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 25,
+      "title": "Source listener up",
+      "description": "Availability of MLLP and webhook listeners as reported by each replica",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 88,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "interbox_pipeline_source_listening{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}",
+          "legendFormat": "{{job}} — {{instance}} — {{interbox_pipeline}} — {{interbox_transport}}"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "title": "Intake by replica",
+      "description": "Received units per second from each replica",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 88,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: units/s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, instance) (rate(interbox_pipeline_units_total{job=~\"$service\",interbox_transition=\"received\",interbox_pipeline=~\"$pipeline\"}[$window]))",
+          "legendFormat": "{{instance}} — {{job}}"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Time since last input",
+      "description": "Time since the latest accepted input for each pipeline",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 88,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clamp_min(time() - max by (job, interbox_pipeline) (interbox_pipeline_last_received_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}), 0)",
+          "legendFormat": "{{job}} — {{interbox_pipeline}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "File-drop poll age",
+      "description": "Time since a file-drop poll last completed, including a completed poll with no new files",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 95,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clamp_min(time() - (max by (job, interbox_pipeline) (interbox_pipeline_file_drop_last_success_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}) > 0), 0)",
+          "legendFormat": "{{job}} — {{interbox_pipeline}}"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "title": "File-drop source still awaiting first completed poll",
+      "description": "1 if the pipeline has reported polling but has no completed poll in its currently visible worker series",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 95,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, interbox_pipeline) (interbox_pipeline_file_drop_last_success_seconds{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}) == bool 0",
+          "legendFormat": "{{job}} — {{interbox_pipeline}}"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "title": "Workspace reload failed",
+      "description": "One means the replica failed to load the current workspace\nIts previous build may still be processing",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 95,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "interbox_engine_workspace_reload_failed{job=~\"$service\"}",
+          "legendFormat": "{{job}} — {{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "title": "Throughput by pipeline",
+      "description": "Committed units per second\nReceived includes accepted units that were skipped during intake",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 102,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: units/s",
+          "min": 0,
+          "noValue": "—",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ — received$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ — processed$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ — sent$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ — error$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, interbox_pipeline, interbox_transition) (rate(interbox_pipeline_units_total{job=~\"$service\",interbox_pipeline=~\"$pipeline\"}[$window]))",
+          "legendFormat": "{{interbox_pipeline}} — {{job}} — {{interbox_transition}}"
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "title": "Worker diagnostics",
+      "type": "row",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 110,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 18,
+          "title": "Workers not running",
+          "description": "1 while a worker is starting, backing off or has exited",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 111,
+            "w": 8,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "noValue": "—",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "gradientMode": "opacity",
+                "showPoints": "never",
+                "spanNulls": false,
+                "lineInterpolation": "stepAfter"
+              },
+              "max": 1,
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - interbox_engine_stage_running{job=~\"$service\"}",
+              "legendFormat": "{{interbox_stage}} — {{instance}} — {{job}}"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "title": "Worker restarts",
+          "description": "Worker respawns in the selected rate window",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 111,
+            "w": 8,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "noValue": "—",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 9,
+                "gradientMode": "opacity",
+                "showPoints": "never",
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (job, instance, interbox_stage) (increase(interbox_engine_stage_restarts_total{job=~\"$service\"}[$window]))",
+              "legendFormat": "{{interbox_stage}} — {{instance}} — {{job}}"
+            }
+          ]
+        },
+        {
+          "id": 23,
+          "title": "Time since last worker restart",
+          "description": "Shows the first restart even if it predates the first counter export",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 111,
+            "w": 8,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "noValue": "—",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 9,
+                "gradientMode": "opacity",
+                "showPoints": "never",
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "clamp_min(time() - interbox_engine_stage_last_restart_seconds{job=~\"$service\"}, 0)",
+              "legendFormat": "{{interbox_stage}} — {{instance}} — {{job}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "title": "Runtime resources",
+      "type": "row",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 111,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 42,
+          "title": "Engine CPU",
+          "description": "CPU cores used by each replica including its workers",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 112,
+            "w": 12,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "suffix: cores",
+              "min": 0,
+              "noValue": "—",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 9,
+                "gradientMode": "opacity",
+                "showPoints": "never",
+                "spanNulls": false
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (job, instance) (rate(process_cpu_time_seconds_total{job=~\"$service\"}[$window]))",
+              "legendFormat": "{{job}} — {{instance}}",
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 43,
+          "title": "Engine resident memory",
+          "description": "Resident memory for each engine process including its workers",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 112,
+            "w": 12,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "min": 0,
+              "noValue": "—",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 9,
+                "gradientMode": "opacity",
+                "showPoints": "never",
+                "spanNulls": false
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "process_memory_usage_bytes{job=~\"$service\"}",
+              "legendFormat": "{{job}} — {{instance}}",
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 44,
+          "title": "Worker event loop delay",
+          "description": "Longest delay above the polling interval in the export period\nShows the slowest worker for each role and replica",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 119,
+            "w": 24,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "noValue": "—",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 9,
+                "gradientMode": "opacity",
+                "showPoints": "never",
+                "spanNulls": false
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max by (job, instance, interbox_worker_role) (interbox_engine_worker_event_loop_delay_seconds{job=~\"$service\"})",
+              "legendFormat": "{{job}} — {{instance}} — {{interbox_worker_role}}",
+              "instant": false,
+              "range": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "description": "Interbox pipeline flow, queue saturation, delivery latency and replica health",
+  "links": [
+    {
+      "type": "link",
+      "title": "Operator guide",
+      "url": "https://www.health-samurai.io/docs/interbox/operate/monitoring",
+      "targetBlank": true,
+      "icon": "external link"
+    }
+  ]
+}

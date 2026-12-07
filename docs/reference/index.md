@@ -5,7 +5,7 @@
 | import | what it is |
 |---|---|
 | `@health-samurai/interbox` | `env`, the error taxonomy, `defineSystem`, `provenanceId` (below), and the 1.x pipeline DSL (see [1.x API](legacy-1x.md)) |
-| `@health-samurai/interbox/chain` | the 2.0 pipeline DSL: `pipeline`, `defineStep`, `defineState`, `defineLookup`, `NotReady`, `postgresStore`, `defineSender`, `pullSender`, `mllpSource`, `webhookSource`, the bridges and `ChainRegistry`. See [Steps and batches](steps.md), [A queue consumers poll](../guides/pull-queue.md) for `pullSender`, [Built-in sources, steps and senders](built-in-stages.md#sources-mllpsource-and-webhooksource) for the two sources, and [Reference lookups](step-context.md#reference-lookups-definelookup-and-ctxlookup) for `defineLookup` and `NotReady` |
+| `@health-samurai/interbox/chain` | the 2.0 pipeline DSL: `pipeline`, `defineStep`, `defineState`, `defineLookup`, `defineSignal`, `telemetry`, `NotReady`, `postgresStore`, `defineSender`, `pullSender`, `mllpSource`, `webhookSource`, the bridges and `ChainRegistry`. See [Steps and batches](steps.md), [A queue consumers poll](../guides/pull-queue.md) for `pullSender`, [Built-in sources, steps and senders](built-in-stages.md#sources-mllpsource-and-webhooksource) for the two sources, and [Reference lookups](step-context.md#reference-lookups-definelookup-and-ctxlookup) for `defineLookup` and `NotReady`, and [Custom telemetry](step-context.md#custom-telemetry-definesignal-and-telemetryctx) for `defineSignal` and `telemetry` |
 | `@health-samurai/interbox/hl7v2` | generated HL7v2 domain model, parser and the `hl7v2Parser()` step. See [/hl7v2](hl7v2.md) |
 | `@health-samurai/interbox/xml` | the `xmlReader()` step and `readXml()`, which read an XML document with XPath, and the `xmlWriter()` step and `writeXml()`, which write one. See [Built-in sources, steps and senders](built-in-stages.md#xml-xmlreader-and-readxml) |
 | `@health-samurai/interbox/aidbox` | the `fhirItems()` and `skipUnchanged()` steps and the `aidbox()` sender. See [Built-in sources, steps and senders](built-in-stages.md#aidbox-fhiritems-skipunchanged-and-aidbox) |
@@ -29,16 +29,21 @@ A 2.0 pipeline is declared with `pipeline` from `@health-samurai/interbox/chain`
 not with the root's. The engine reads the pipelines from the `ChainRegistry`
 that the workspace's `src/index.ts` exports. It reads the declared systems from `SystemRegistry` and the
 [reference lookups](step-context.md#reference-lookups-definelookup-and-ctxlookup) its
-steps may use from `LookupRegistry`:
+steps may use from `LookupRegistry`, and the
+[custom signals](step-context.md#custom-telemetry-definesignal-and-telemetryctx) its steps may
+record from `TelemetryRegistry`:
 
 ```ts
 export { ChainRegistry } from "@health-samurai/interbox/chain";
 export { SystemRegistry } from "@health-samurai/interbox";
 export const LookupRegistry = { providers };
+export const TelemetryRegistry = { rowsSeen, normalize };
 ```
 
 `LookupRegistry` is optional. It is a plain object of your own whose values
 are the handles `defineLookup` returned, and anything else in it fails the load.
+`TelemetryRegistry` is optional too, and holds the handles `defineSignal`
+returned. An invalid one fails the publish and the load.
 
 A workspace whose entry does not export `ChainRegistry` fails to load. The
 root's own `pipeline` and `PipelineRegistry` are the 1.x DSL. See
@@ -114,6 +119,7 @@ const ERROR_GROUPS: readonly [
   "type",
   "code",
   "unsupported",
+  "input",
   "source",
   "mapper",
   "system",

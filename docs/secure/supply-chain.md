@@ -28,13 +28,17 @@ before 1.19.1 are unsigned and fail both checks.
 
 ### Development images
 
-Our CI builds a development image, `edge` or `main-<sha>`, from main between releases and
-signs it with the same key, so the same command verifies it with the tag changed.
+Our CI builds a development image from main between releases, publishes it as `edge` and
+signs it with the same key, so the same command verifies it with the tag changed to `edge`.
 
 A signature says Health Samurai's CI built the image. It does not tell a release
 image from a development image, so to run releases only, deploy a version tag pinned to its
 digest (see [Pinning a digest](#pinning-a-digest)). An admission policy lists the key and the
 earlier release pipeline's identity as alternatives, and either one is enough.
+
+Docker Hub also lists a `release-candidate` tag. The release pipeline moves it to each release's
+signed build before any version tag, so it can name a build that never became a release: do not
+deploy it.
 
 ### The CI key
 
@@ -77,6 +81,8 @@ What an attestation does not cover:
   database of that day, and only the current release and `edge` are scanned again each night.
 - Anything Trivy does not detect. The scan looks only for vulnerabilities and secrets, and
   skips misconfigurations and licenses.
+- The Azurite development key that [Vulnerability scanning](#vulnerability-scanning)
+  exempts. The scan does not report it.
 
 An attestation made before 18 November 2026 lists only the findings the build fails on:
 nothing below HIGH, and no vulnerability that had no fix.
@@ -94,14 +100,29 @@ the already-published tags. A fixable CRITICAL or HIGH fails the build. So does 
 credential that Trivy rates CRITICAL or HIGH: the same passes scan the image for secrets.
 A secret Trivy rates lower does not fail the build. It appears only in the attestation.
 
-A finding with no available fix is reported and does not fail the build. There are no
-other standing exemptions. Any exception would carry a written reason and an expiry date.
+A finding with no available fix is reported and does not fail the build. Any other
+exception carries a written reason and an expiry date. One is in force:
+
+| Finding | Reason | Expires |
+|---|---|---|
+| `azure-storage-account-key` for the key of the `devstoreaccount1` account, in any file | The Azure Storage library that Interbox bundles into `/app/apps/*/dist/azure-*.js` ships the default development key of Azurite, Microsoft's local storage emulator. Microsoft publishes this key, and it opens only a local emulator. Every other Azure Storage key still fails the build. | 4 June 2027 |
+
 Questions about a specific finding go to <security@health-samurai.io>.
 
-Run the same scan against any Interbox image:
+Run the same scan against any Interbox image. Trivy 0.77 reports the Azurite key as
+CRITICAL. To apply the same exception, save this file as `trivy-secret.yaml`:
+
+```yaml
+allow-rules:
+  - id: azurite-published-dev-key
+    description: Azurite's published development account key (devstoreaccount1)
+    regex: Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
+```
+
+Then pass it to the scan:
 
 ```bash
-trivy image healthsamurai/interbox:latest
+trivy image --secret-config trivy-secret.yaml healthsamurai/interbox:latest
 ```
 
 ## Software Bill of Materials (SBOM)

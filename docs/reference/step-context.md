@@ -1,14 +1,14 @@
 # Step context
 
 ```ts
-import { defineLookup, defineState, defineStep } from "@health-samurai/interbox/chain";
+import { defineLookup, defineSignal, defineState, defineStep, telemetry } from "@health-samurai/interbox/chain";
 import type { Batch, RowContext, StepContext } from "@health-samurai/interbox/chain";
 ```
 
 A step's function gets a `StepContext` as its second argument, and the function passed to a
 row method gets a `RowContext`. The tables below list what each carries. The sections after
-them cover state, unit reads, reference lookups, queued items, custom events, provenance and
-terminology.
+them cover state, unit reads, reference lookups, custom telemetry, queued items, custom events,
+provenance and terminology.
 
 ## `StepContext`
 
@@ -23,6 +23,7 @@ after it.
 | `units` | reads the units of this pipeline. See [Reading units](#reading-units-ctxunits) |
 | `lookup(handle)` | reads a reference table by key. See [Reference lookups](#reference-lookups-definelookup-and-ctxlookup) |
 | `files.open(file)` | opens a file of a whole delivery as a stream. See [Whole deliveries](files.md#read-delivery) |
+| `telemetry` | the engine's custom telemetry; read it with `telemetry(ctx)`. See [Custom telemetry](#custom-telemetry-definesignal-and-telemetryctx) |
 | `translate(map, code)` | a concept map lookup. See [Terminology](#terminology) |
 | `translateFor(context, code)` | the same, through the map bound to a sender |
 | `conceptMapFor(context)` | the name of the map bound to a sender |
@@ -40,6 +41,7 @@ The second argument of every function you pass to a row method (`map`,
 | `units` | as on `StepContext` | as on `StepContext` |
 | `lookup` | as on `StepContext` | as on `StepContext` |
 | `files` | as on `StepContext` | as on `StepContext` |
+| `telemetry` | as on `StepContext` | as on `StepContext` |
 | `translate`, `translateFor`, `conceptMapFor` | as on `StepContext` | as on `StepContext` |
 | `webhook(event, payload)` | emits a custom event. See [`ctx.webhook`](#ctxwebhook) | the same |
 
@@ -319,6 +321,77 @@ only for a moment, and no lookup sees the table half-loaded or missing. A
 lookup made during the swap waits for its commit and then reads the new table.
 One that waits past its 2-second lock timeout is not ready: its unit waits, or
 its input is refused.
+
+## Custom telemetry: `defineSignal` and `telemetry(ctx)`
+
+A step can count what it does, measure how long it takes, time a region inside the
+engine's trace, and log a named event. You declare each signal once, export the handles
+from the workspace entry, and record through `telemetry(ctx)`. The engine sends the
+metrics and spans to your collector with its own, and writes the events to its log. The
+workspace gets no exporter, endpoint or credentials.
+
+```ts
+import { defineSignal, defineStep, telemetry, type Batch } from "@health-samurai/interbox/chain";
+
+const rowsSeen = defineSignal("rows_seen", { kind: "counter", labels: { path: ["ordinary", "fallback"] } });
+const duration = defineSignal("normalize_duration", { kind: "histogram", unit: "ms" });
+const normalize = defineSignal("normalize", { kind: "span" });
+const batchStarted = defineSignal("batch_started", { kind: "log", level: "debug" });
+
+export { ChainRegistry } from "@health-samurai/interbox/chain";
+export const TelemetryRegistry = { rowsSeen, duration, normalize, batchStarted };
+
+export const normalizeText = defineStep("normalize-text", (rows: Batch<string>, step) => {
+  telemetry(step).log(batchStarted);
+  return rows.map(async (text, row) => {
+    const t = telemetry(row);
+    t.add(rowsSeen, 1, { path: "ordinary" });
+    return t.span(normalize, () => {
+      const started = performance.now();
+      const result = text.trim();
+      t.record(duration, performance.now() - started);
+      return result;
+    });
+  });
+});
+```
+
+| kind | spec | call |
+|---|---|---|
+| `counter` | optional `labels` | `add(handle, delta, labels?)`: `delta` is a whole number of 0 or more |
+| `histogram` | `unit`, `"1"` for a count or `"ms"` for a duration, and optional `labels` | `record(handle, value, labels?)`: a finite number from 0 to `Number.MAX_SAFE_INTEGER` |
+| `span` | nothing more | `span(handle, body)`: runs `body` once and returns a promise of its result |
+| `log` | `level`: `debug`, `info`, `warn` or `error` | `log(handle)`: writes the event, with no message or fields of yours |
+
+`labels` maps up to 2 keys to a list of 1 to 8 values each. A call gives every declared key
+one of its values, and TypeScript checks this from the handle. Signal names, label keys and
+values use lowercase letters, digits and `_`, start with a letter, and run to 48 characters for
+a name and 24 for a key or value. A metric name cannot end in `_total`, `_bucket`, `_sum`,
+`_count`, `_milliseconds` or `_ratio`. A workspace declares at most 32 signals, and the
+products of its metrics' label lists add up to at most 256.
+
+Name what the code does and measure operating quantities, such as a duration or a batch size.
+Never put a value from a record into a name, a label or a measurement.
+
+The engine checks `TelemetryRegistry` when you publish and when it loads the build. A
+duplicate name, a handle exported twice, or anything outside the limits fails the publish, and
+the build before it keeps running. At run time a call the engine cannot accept is dropped and
+never throws: an unregistered handle, a wrong value or a label outside its list. The engine logs
+the first drop of each kind per worker, without the rejected value.
+
+Await `span`, or return its promise, as with any async work. Rows run lazily: a span around
+`rows.map(...)` times the building of the batch only. Put the span inside the row function to
+time the work, as above. A body that returns an iterator is timed until it returns the
+iterator.
+
+Each call counts what the code tried at that moment. A row that runs again after `NotReady`, a
+failed attempt or a retry from the dashboard counts again, and a crash before export can lose counts. Use the engine's committed counters for throughput, and never these for billing or
+audit. Sources, senders and module initialization have no step context and record nothing.
+
+A context from an older engine or a test harness has no `telemetry`, and `telemetry(ctx)` gives
+a no-op that still runs every span's body. See
+[Workspace telemetry](../operate/monitoring.md#workspace-telemetry) for what the collector and
+the log receive.
 
 ## `ctx.sender.queued`
 

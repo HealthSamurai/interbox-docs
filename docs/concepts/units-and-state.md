@@ -50,7 +50,6 @@ A unit carries:
 | `pipeline` | the pipeline it belongs to |
 | `status` | one of six, below |
 | `attrs` | the facets steps recorded for it, a JSON object |
-| `search_text` | the text the dashboard searches, when a step set one |
 | `order_at` | the time of the event it records, or its creation time when no step set one |
 | `error_step`, `error_kind`, `error_message` | where and why it failed |
 | `origin_unit_id` | the unit of the previous pipeline it came from through a bridge; empty for a unit a source created |
@@ -198,8 +197,11 @@ and `ordered` options described in
 
 ### `search_text`
 
-`withSearchText` sets the text the dashboard's search reads. It is kept apart
-from `attrs`, so the facets never read it. With `search: "trgm"` declared,
+`withSearchText` sets the text the dashboard's search reads. Interbox keeps it
+in the pipeline's store, beside the unit's stored value, and apart from
+`attrs`, so the facets never read it. Interbox writes it when it stores the
+unit, or when the unit leaves `received` if a step after the store sets it. The
+unit's later status changes leave it as it is. With `search: "trgm"` declared,
 the Units page finds units whose text contains every word typed, each word at
 least three letters or digits long. Without it, the pipeline has no search. A
 step's `ctx.units` does not read it.

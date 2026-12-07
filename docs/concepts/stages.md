@@ -53,7 +53,8 @@ side gets its answer:
   sending system resends, and the steps run again.
 - **A failure is not stored.** A throw, a `notReady`, a deadline passed, or a
   row the store's codec cannot hold refuses the whole input: MLLP answers `AE`,
-  the webhook source answers `500`, and nothing of the input is kept. The
+  the webhook source answers `500`, or `422` for an input error, and nothing of
+  the input is kept. The
   engine counts these refusals per pipeline; see
   [Operating pipelines](../operate/operating.md).
 

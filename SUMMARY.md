@@ -52,6 +52,7 @@
 
 * [The dashboard](operate/dashboard.md)
 * [Operating pipelines](operate/operating.md)
+* [Monitoring pipelines](operate/monitoring.md)
 * [Admin scripts](operate/admin-scripts.md)
 * [Troubleshooting](operate/troubleshooting.md)
 

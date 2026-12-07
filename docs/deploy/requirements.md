@@ -28,11 +28,13 @@ Four things drive the numbers in the tables:
    you will run out of. Size it for your retention horizon (see
    [Disk](#disk-the-first-limit)).
 2. **The trigram search index is the write cost.** A pipeline that declares
-   `search: "trgm"` on its store keeps a GIN trigram index on its units' search
-   text. That index makes the dashboard's free-text search fast, and it is
-   the most expensive index to maintain: every status change of a unit writes
-   new index entries for its whole search text, and a unit is written at the
-   store and again at each later status, typically `processed` and `sent`. New
+   `search: "trgm"` on its store keeps a GIN trigram index on the search text in
+   its store. That index makes the dashboard's free-text search fast, and it is
+   the most expensive index to maintain: a unit's search text takes index
+   entries for every three-character sequence in it. Interbox writes them when
+   it stores the unit, and again only if a step after the store sets the text.
+   The unit's later status changes, typically to `processed` and `sent`, do not
+   touch the index. New
    entries wait in the index's pending list, and the engine that holds the
    active lease merges that list into the index every second, so a write that
    a sending system waits on does not pay for the merge. It

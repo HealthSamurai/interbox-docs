@@ -117,12 +117,24 @@ The input was refused before the store. No unit exists, and the sending system w
 | Code | What the sending system gets | Look at |
 |---|---|---|
 | `too_large` | MLLP: the connection is dropped. HTTP: `413` | The source's `maxBytes` |
+| `undecodable` | HTTP `400` | The Aidbox App's `endpoint.url`: a route with `aidboxApp: true` takes only App calls |
 | `unauthorized` | HTTP `401` | The source's `secret` and the header the sender carries |
 | `store_misfit` | MLLP `AE`, HTTP `500` | The store's codec against the row |
+| `input_error` | MLLP `AE`, HTTP `422` with an `OperationOutcome` | The input the sending system sent, against the step that refused it |
 | `step_error`, `not_ready`, `timeout`, `db_error` | MLLP `AE`, HTTP `500` | The step before the store, the reference table it reads, its deadline, or PostgreSQL |
 | `source_error`, `copy_pending` | The source retries | An earlier input still being copied, or a failed state write |
 
 The log names the pipeline, the error's kind and the code location, never the message, which can hold the input. A permanently broken input is refused every time it is resent. To keep it, use `skip()` before the store. Counts restart from zero when an instance restarts. See [Refused inputs](operating.md#refused-inputs) in Operating pipelines and [Refusals before the store](../concepts/errors.md#refusals-before-the-store) in Errors.
+
+### The same MLLP message is stored twice
+
+An MLLP sending system waits a limited time for each ACK. When the ACK comes later, the sending system closes the connection and resends the frame, and Interbox stores the resend as a second unit. Each time, the log has the warning `mllp: the connection closed before its ACK was written`. Its `ms` field holds the time from the frame's arrival to its ACK, which covers:
+
+- the steps before the store;
+- the commit;
+- any earlier frame on the same connection that is still being answered.
+
+Compare `ms` with the sending system's ACK timeout. Raise that timeout above the `ms` values in the log, then find what slows the ACK: a step before the store, such as a lookup, or PostgreSQL.
 
 ### Units end at `error` with `engine/attempts_exhausted`
 

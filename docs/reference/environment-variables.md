@@ -111,12 +111,28 @@ MLLP source, which reads them through `env()`. Interbox itself does not read the
 | `INTERBOX_AIDBOX_CONCURRENCY` | `4` | requests in flight within one send | [Built-in sources, steps and senders](built-in-stages.md) |
 | `INTERBOX_AIDBOX_REQUEST_TIMEOUT_MS` | none | the timeout of one request, in milliseconds | [Built-in sources, steps and senders](built-in-stages.md) |
 
+Set these variables on Aidbox. Give each signal the full URL of your collector's endpoint.
+
+| Aidbox variable | Example endpoint |
+|---|---|
+| `BOX_OBSERVABILITY_OTEL_TRACES_URL` | `https://collector.example.com:4318/v1/traces` |
+| `BOX_OBSERVABILITY_OTEL_METRICS_URL` | `https://collector.example.com:4318/v1/metrics` |
+| `BOX_OBSERVABILITY_OTEL_LOGS_URL` | `https://collector.example.com:4318/v1/logs` (optional) |
+
 ## Logging and instances
 
 | variable | default | what it sets | see |
 |---|---|---|---|
 | `LOG_LEVEL` | `info` | the engine's log level | [`@health-samurai/interbox`](index.md#logging) |
 | `NODE_ENV` | unset; the image sets `production` | `production` writes JSON log lines; anything else writes pretty ones | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | base URL for engine OTLP/HTTP metrics and traces | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | unset | full OTLP/HTTP metrics URL, overrides the base URL for metrics | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | unset | full OTLP/HTTP traces URL, overrides the base URL for traces | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
+| `OTEL_SERVICE_NAME` | `interbox-engine` | telemetry service name | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
+| `OTEL_TRACES_SAMPLER_ARG` | `0.05` | fraction of root operations sampled | [Trace a delivery to Aidbox](../operate/monitoring.md#trace-a-delivery-to-aidbox) |
+| `OTEL_METRIC_EXPORT_INTERVAL` | `60000` | milliseconds between all engine metric exports, including queue and lease observations | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
+| `OTEL_EXPORTER_OTLP_HEADERS` | unset | URL-encoded headers for metrics and traces, supplied from a deployment secret | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
+| `OTEL_SDK_DISABLED` | unset | `true`, in any letter case, disables engine telemetry and every workspace signal, including its log events | [Monitoring pipelines](../operate/monitoring.md#connect-the-engine-to-your-collector) |
 | `INTERBOX_INSTANCE_ID` | the host name | the instance's id on the Instances page and in its logs | [Operating pipelines](../operate/operating.md#environment) |
 | `INTERBOX_STOP_GRACE_MS` | `10000` | how long a stop lets started work finish, in milliseconds | [Updating the engine](../upgrade/updating.md#what-happens-on-a-stop) |
 

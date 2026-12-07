@@ -31,7 +31,9 @@ interface WebhookSourceConfig {
 }
 ```
 
-An MLLP source listens on a port of its own. Every webhook source listens on
+An MLLP source listens on a port of its own. Use port `0` to let the operating
+system choose a port. The engine logs the bound port when the listener starts.
+Every webhook source listens on
 the engine's one webhook port, each at its own path. A source turns each input
 into one row, a `string` decoded as UTF-8: an MLLP frame, or the body of an
 HTTP `POST`. The steps before the store run on that row, and the engine answers
@@ -111,6 +113,7 @@ the next reload.
 | `path` | required | the path a request must be sent to, starting with `/` |
 | `secret` | none | when set, a request must carry it in the `x-interbox-secret` header, or as the password of `Authorization: Basic`. An empty string parks the pipeline |
 | `maxBytes` | 16 MiB | the largest request body, in bytes, at most 64 MiB |
+| `aidboxApp` | `false` | `true` takes the calls of an Aidbox App only. See [Behind an Aidbox App](#behind-an-aidbox-app) |
 
 The engine listens for every webhook source on one port: `3002`, or the port
 the operator sets in `INTERBOX_WEBHOOK_PORT` (see
@@ -146,8 +149,27 @@ Each `POST` body is one input. The engine answers:
 | `404` | no webhook source has the request's path. It is counted for no pipeline |
 | `405` | the method is not `POST` |
 | `413` | the body is over the route's `maxBytes`. It is counted as a `too_large` refusal while the pipeline's source runs |
-| `500` | the input was refused (see [Failures](steps.md#failures)), or a stop's grace period ended before it committed, or the engine failed on the request. The body is a fixed text. The engine's log names the pipeline (only the port when the request matched no route), the error's kind and the code location it was thrown at, never its message, which can hold the input |
+| `422` | a step before the store threw `domainError("input", kind, message)`. The body is an `OperationOutcome` (below), and the refusal is counted as `input_error`. Resending the input cannot succeed |
+| `500` | the input was refused for any other reason (see [Failures](steps.md#failures)), or a stop's grace period ended before it committed, or the engine failed on the request. The body is a fixed text. The engine's log names the pipeline (only the port when the request matched no route), the error's kind and the code location it was thrown at, never its message, which can hold the input |
 | `503` | the route's pipeline is not running, it stopped or did not answer in time, or the engine is stopping |
+
+A `422` answers with `Content-Type: application/fhir+json` and one issue:
+
+```json
+{
+  "resourceType": "OperationOutcome",
+  "issue": [{
+    "severity": "error",
+    "code": "invalid",
+    "details": { "text": "input/unknown_request" },
+    "diagnostics": "no request with trace number T-9"
+  }]
+}
+```
+
+`details.text` is the error's kind, and `diagnostics` its message, cut at 2,000
+characters. The message goes back to the sending system, which sent the values
+it names. The engine's log still names only the kind.
 
 - **The engine retries a webhook port it cannot bind.** The waits grow. Until it is bound, every webhook source reports `backoff` and its
   pipeline reads `degraded`. Pipelines with other sources run on.
@@ -159,6 +181,42 @@ Each `POST` body is one input. The engine answers:
   already in its steps has until the stop's grace period ends to commit and get
   its `200`. After that it is abandoned, nothing of it is stored, and it is
   answered `500`. The sending side resends either.
+
+#### Behind an Aidbox App
+
+A sending system that authenticates with OAuth posts to Aidbox instead of the
+engine. Aidbox checks its token and access policy, forwards the request to the
+webhook source as an App call, and relays the engine's answer, a `422` and its
+body included.
+
+```ts
+pipeline("partner-decisions")
+  .source(webhookSource({ path: "/partner/decisions", secret: env("PARTNER_APP_SECRET"), aidboxApp: true }))
+  .step(checkDecision)
+  .store(postgresStore({ codec: "json" }))
+  .sender(toAidbox);
+```
+
+With `aidboxApp: true`:
+
+- **The input is the App call's `request.resource`**, the body the sending
+  system posted to Aidbox, as JSON. It is parsed and written again, so its
+  whitespace and number spelling are not kept: `12.50` is stored as `12.5`, and
+  an integer above 2^53 loses precision. A request that is not valid UTF-8, or
+  not an App call whose `request.resource` is a JSON object, is answered `400`
+  and counted as an `undecodable` refusal.
+- **The secret is the App's `endpoint.secret`.** It must be `env("NAME")` with
+  no default, or the pipeline is parked. A request must carry it as the
+  password of `Authorization: Basic`, as Aidbox sends it. The
+  `x-interbox-secret` header is not read: a request without the Basic password
+  is refused with `401`, whatever the header carries.
+- **`maxBytes` bounds the App call**, envelope included.
+
+Set up the App as for a [pull queue](../guides/pull-queue.md#setting-up-aidbox):
+`endpoint.type: http-rpc`, `endpoint.url` on the engine's webhook port and the
+source's `path`, and one `POST` operation for the sending system. Give the
+sending system's `Client` an `AccessPolicy` that allows that operation alone.
+Every operation of the App reaches the pipeline.
 
 ## HL7v2: `hl7v2Parser()` and `fromMsh7`
 
@@ -492,9 +550,9 @@ sender reads the current version first only when it has none stored for this
 destination: a resource it has not written there yet, a fingerprint from an earlier
 release or another destination, or a write whose answer carried no version. A write
 with a stored version that fails with 412 (another writer changed or deleted the
-resource, or an earlier answer was lost) is read and written once more in the same
-send. If that write fails with 412 too, the item waits as `sender/edit_conflict` for
-a later attempt.
+resource, or an earlier answer was lost), or with 404 (Aidbox 2611 and later, for a
+deleted resource), is read and written once more in the same send. If that write
+fails with 412 too, the item waits as `sender/edit_conflict` for a later attempt.
 
 With `versionGuard`, the client needs read and write permissions, and reads are needed
 for those cases only. A failed read or missing version blocks affected resources.
@@ -575,9 +633,10 @@ is a `PUT`. One that changed since it was delivered is a `PATCH`. To remove an
 element from a resource delivered before, map it as `null`: a `PATCH` removes
 it, and the first send, a `PUT`, drops nulls. A `PATCH` on a resource deleted
 in Aidbox is sent again at once as a `PUT` in a request of its own: Aidbox
-answers it `404`, or with `versionGuard` `412`, after which the sender reads the
-resource and finds it gone. A wait has no limit: a unit whose resource waits for
-a reference that never comes stays `processed`, and is closed from the dashboard
+answers it `404`. With `versionGuard`, Aidbox before 2611 answers it `412`, and the
+sender reads the resource before the `PUT` and finds it gone. A wait has no limit:
+a unit whose resource waits for a reference that never comes stays `processed`,
+and is closed from the dashboard
 (see [Operating pipelines](../operate/operating.md)).
 
 To use [FHIRPath Patch](https://hl7.org/fhir/R4/fhirpatch.html), return

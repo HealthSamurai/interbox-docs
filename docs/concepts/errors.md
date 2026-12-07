@@ -72,6 +72,7 @@ const ERROR_GROUPS = [
   "type",
   "code",
   "unsupported",
+  "input",
   "source",
   "mapper",
   "system",
@@ -94,6 +95,7 @@ pipelines.
 | `type` | field present, but its value violates its declared datatype |
 | `code` | a coded value outside its value set, or with no concept mapping |
 | `unsupported` | a valid message the pipeline has no mapping for |
+| `input` | the sending system's input can never pass, such as a reply to a request Interbox does not have. Before the store, a webhook source answers it `422` |
 | `source` | kept from 1.x, where a parser that threw was blamed with it; the SDK's steps do not use it |
 | `mapper` | the mapping produced something it must not, such as a resource with no `resourceType` or `id` |
 | `system` | a read a step made against an external system failed; the message is fine |
@@ -188,8 +190,16 @@ refused, and the sending side is expected to send it again:
 
 - MLLP answers `AE`, with the reason
 - the webhook source answers `500` with a fixed text, `413` for a body over
-  its `maxBytes`, or `401` for a request without its secret
+  its `maxBytes`, `401` for a request without its secret, `400` for a body
+  that is not an Aidbox App call on a route with `aidboxApp`, or `422` with an
+  `OperationOutcome` for a `domainError("input", …)`, which the sending side
+  should not send again
 - an MLLP frame over `maxBytes` closes the connection
+
+The webhook source logs each `500` with the kind of the outermost
+`domainError`. A kind outside the `system` group is a fault the operator has
+to fix, and the sending side keeps resending until it is fixed, so it logs at
+ERROR. A `system` kind, or a throw that is not a `domainError`, logs at WARN.
 
 A permanently broken input is therefore refused every time it is resent. To
 keep a bad input instead, skip it: a `skip()` before the store records a
@@ -201,11 +211,13 @@ its time, and never the text of the input or of its error:
 | code | the input was refused because |
 |---|---|
 | `too_large` | an MLLP frame or a request body was over the source's `maxBytes` |
+| `undecodable` | a request to a webhook source with `aidboxApp: true` was not an App call whose `request.resource` is a JSON object |
 | `unauthorized` | a request to a webhook source with a `secret` did not carry it |
 | `store_misfit` | a row did not fit the store's codec |
 | `source_error` | the source's own read mark or state write for the input could not be stored. MLLP and webhook sources never raise it |
 | `copy_pending` | an earlier input's staged rows are not all copied yet, so this input waits; the source retries |
-| `step_error` | a step before the store threw, or asked for `notReady` |
+| `input_error` | a step before the store threw `domainError("input", …)`: the sending system's input can never pass |
+| `step_error` | a step before the store threw anything else, or asked for `notReady` |
 | `not_ready` | a step before the store found a [reference lookup](../reference/step-context.md#reference-lookups-definelookup-and-ctxlookup) not ready, or threw `NotReady` |
 | `timeout` | the input's deadline passed, in a step or in a statement Postgres cancelled at it |
 | `db_error` | Postgres refused the input, or could not be reached |

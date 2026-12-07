@@ -31,8 +31,8 @@ Open `http://localhost:3001` for the dashboard, then send HL7v2 over MLLP to
 `localhost:2575` and watch the units flow through to the FHIR server.
 
 No MLLP client handy? The template ships a traffic generator that sends
-synthetic HL7v2 to that port: run `bun run hl7v2:simulator` from the workspace
-root and open its UI. See its README in `utils/hl7v2-simulator/`.
+synthetic HL7v2 to that port: run `bun run traffic-generator` from the workspace
+root and open its UI. See its README in `utils/traffic-generator/`.
 
 `.env` is also where you override the rest: pinning `INTERBOX_VERSION`, setting
 a real `AIDBOX_CLIENT_SECRET`, or pointing at a private registry.

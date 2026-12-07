@@ -34,6 +34,54 @@ top of its release under **Upgrade Notes**.
 > fingerprints into a 2.0 pipeline while every engine is stopped. Follow
 > [Upgrading from 1.x](from-1x.md) for it.
 
+## Upgrading from 2.6.0 or older
+
+The new version keeps a unit's search text in its pipeline's store, beside the
+stored value, and builds the trigram search index there. A status change no
+longer rewrites that index.
+
+After the first start, the
+[active replica](../deploy/deployment.md) moves the search text of every
+pipeline that declares `search: "trgm"`, in the background:
+
+1. It builds the trigram index on the store of each of these pipelines.
+2. It copies each unit's search text into the unit's store row, one pipeline at
+   a time and 1,000 units at a time.
+3. Once a pipeline's text is copied, it drops the trigram index on that
+   pipeline's units.
+
+Search keeps working while the move runs. Until the units' index is gone, the
+dashboard's search reads both copies of the text. The background pass runs
+step 1 before anything else, but until it reaches a pipeline, a search on that
+pipeline reads its store without an index. On a large store, such a search can
+run past its budget,
+[`INTERBOX_API_READ_TIMEOUT_MS`](../reference/environment-variables.md), and
+answer `504`.
+
+If the engine stops during the move, nothing is lost. The next start or
+workspace reload goes on with the move and skips the text it already copied.
+
+The same background pass replaces the index the dashboard's counts read with
+one that also holds each unit's error step and kind.
+
+- **Check the free disk before you upgrade.** For each pipeline that declares
+  `search: "trgm"`, leave free at least the size of its store table, plus its
+  search text, plus its trigram index:
+  - The copy adds each unit's search text to the store. Until the move drops
+    the units' index, the pipeline holds two copies of its search text and two
+    trigram indexes.
+  - Because the copy writes every store row again, the store table can grow by
+    up to its own size. Postgres reuses that space for new units but does not
+    return it to the disk.
+  - The units keep their old copy of the text, and that space does not come
+    back either.
+- **Expect more database load while the move runs.** The move builds the
+  index, then reads every unit of the pipeline and writes its store row again.
+- **After a rollback, search misses the units stored since the update.** An
+  older image searches the text on the units alone, so it does not find a unit
+  the new version stored. Its first start also builds the trigram index on the
+  units again. See [Rolling back](#rolling-back).
+
 ## Upgrading from 2.5.5 or older
 
 The new version lets people change concept maps from the dashboard: on a
@@ -293,6 +341,8 @@ expect. So:
   a schema it may not expect.
 - Roll the image tag back only when the version gap applied no migration (e.g. a
   same-series revert), or restore the database from backup alongside it.
+- Search on an image of 2.6.0 or older misses the units a newer version stored.
+  See [Upgrading from 2.6.0 or older](#upgrading-from-260-or-older).
 - Push live edits to git before rolling the image back to 2.5.5 or older, and
   in `pr` mode merge the pull request. Such an image runs every live-edited
   map as git has it, and says nothing: the live edits stop acting, without

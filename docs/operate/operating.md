@@ -6,7 +6,7 @@ stored. This page covers those actions and the environment variables behind them
 dashboard's pages are in [The dashboard](dashboard.md). For units, statuses and items
 themselves, see [Units and state](../concepts/units-and-state.md). For the same actions
 from a script, see [Admin scripts](admin-scripts.md). When something fails, start at
-[Troubleshooting](troubleshooting.md).
+[Troubleshooting](troubleshooting.md). For metrics, traces and alerts, see [Monitoring pipelines](monitoring.md).
 
 ## Operator actions
 
@@ -228,11 +228,13 @@ a feed whose every input is refused can be told apart from one that went quiet.
 | code | the input | the sending side gets |
 |---|---|---|
 | `too_large` | was an MLLP frame or a request body over the source's `maxBytes` | MLLP: the connection is dropped. HTTP: `413` |
+| `undecodable` | was a request to a webhook source with `aidboxApp: true` that is not an App call whose `request.resource` is a JSON object | HTTP `400` |
 | `unauthorized` | was a request to a webhook source with a `secret` that did not carry it | HTTP `401` |
 | `store_misfit` | produced a row the store's codec cannot hold | MLLP `AE`, HTTP `500` |
 | `source_error` | made the source's own read mark or state write fail to store. MLLP and webhook sources never raise it | the source retries |
 | `copy_pending` | came while an earlier input's staged rows were not all copied yet | the source retries |
-| `step_error` | made a step before the store throw, or answer `notReady` | MLLP `AE`, HTTP `500` |
+| `input_error` | made a step before the store throw `domainError("input", …)` | MLLP `AE`, HTTP `422` |
+| `step_error` | made a step before the store throw anything else, or answer `notReady` | MLLP `AE`, HTTP `500` |
 | `not_ready` | made a step before the store read a reference table that is not ready, or throw `NotReady` | MLLP `AE`, HTTP `500` |
 | `timeout` | passed its deadline, in a step or in a statement | MLLP `AE`, HTTP `500` |
 | `db_error` | was refused by Postgres, or Postgres could not be reached | MLLP `AE`, HTTP `500` |

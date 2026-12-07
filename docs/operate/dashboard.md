@@ -240,7 +240,7 @@ The tabs, in this order:
 
 | tab | what it shows |
 |---|---|
-| the value's own | for an HL7v2 message, **Raw HL7v2** and **Parsed**; for a C-CDA document, **Sections**, **Document** and **XML**; for other XML, **XML**; for JSON, **Message**. Any other value gets **Raw** (see below) |
+| the value's own | for an HL7v2 message, **Raw HL7v2** and **Parsed**; for a C-CDA document, **Sections** and **XML**; for other XML, **XML**; for JSON, **Message**. Any other value gets **Raw** (see below) |
 | FHIR resources | the FHIR resources the unit's sender items carry, a `resourceType` in their payload, both the items still waiting and the finished ones: the resources grouped by type in item order, from the first 500 waiting and the first 500 finished items by id. Each says it is waiting to be sent, or how it finished and when. Pick one for its summary and, where its body is kept, its JSON. A payload over 1 MiB gives no JSON. The tab is locked while there are none, and says why |
 | Details | the cards below: the unit's fields, its queue state, its sender items and its lineage |
 
@@ -255,16 +255,16 @@ whatever it holds.
 - A C-CDA document, XML whose root is a `ClinicalDocument` in the
   namespace `urn:hl7-org:v3`. **Sections** lists the header fields, each with
   the path a reader takes it by, and the sections. A section shows its
-  narrative and its entries: every clinical statement with the name of its
-  template, its code or value, its time and its status. Pick a statement for
-  its XPath, its templates, the narrative text it refers to and its source.
-  **Document** shows the narrative of every section as a reader sees it:
+  narrative and its entries. The narrative is drawn as a reader sees it:
   tables, lists with their numbering, captions and emphasis. Text a revision
   deleted is struck out. A link is shown as text and an image by its name and
   caption; the page loads neither. An element the page does not know is shown
   as its text, and a note above the narrative names it and the line it is on.
-  The template names come from the C-CDA definitions the package ships, the
-  ones **Reference** shows.
+  The entries are every clinical statement with the name of its template, its
+  code or value, its time and its status. Pick a statement for its XPath, its
+  templates, the narrative text it refers to and its source. The template
+  names come from the C-CDA definitions the package ships, the ones
+  **Reference** shows.
 - Other XML, text that starts with a tag, an XML declaration, a comment or
   a DOCTYPE. **XML** switches between two views of the value. **Tree** shows
   the elements and their attributes. Pick an element for its XPath, the

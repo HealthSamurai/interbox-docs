@@ -230,8 +230,15 @@ Keys the new run sets overwrite them, and keys it does not set stay. A unit at
 
 Before the store there is no unit to fail. Any throw, a `domainError`
 included, refuses the whole input: nothing of it is stored, MLLP answers `AE`
-and HTTP answers `500`, and the sending side retries. A `skip` is not a
+and HTTP answers `500`, and the sending side retries. A step that knows the
+input can never pass throws `domainError("input", kind, message)`: a webhook
+source answers it `422`, so the sending system stops resending it (see
+[`webhookSource`](built-in-stages.md#webhooksource)). A `skip` is not a
 failure. It records a skipped unit, and the engine answers the input as stored.
+
+To count or time the work of a step, see
+[Custom telemetry](step-context.md#custom-telemetry-definesignal-and-telemetryctx). A retry runs
+the row functions again, so their counters count every attempt.
 
 ### Deadlines
 
