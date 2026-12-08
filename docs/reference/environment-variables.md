@@ -28,7 +28,7 @@ differs from the default below.
 | variable | default | what it sets | see |
 |---|---|---|---|
 | `INTERBOX_WORKSPACE_GIT_URL` | none | the workspace repository: an `https://` or SSH remote, a `file:` URL or a local path | [The workspace](../deploy/workspace.md#pointing-a-deployment-at-a-workspace) |
-| `INTERBOX_WORKSPACE_GIT_REF` | `main` | the branch or tag to run; a branch wins over a tag of the same name | [The workspace](../deploy/workspace.md#pointing-a-deployment-at-a-workspace) |
+| `INTERBOX_WORKSPACE_GIT_REF` | `main` | the branch, tag or full commit id to run; a branch wins over a tag of the same name, and a commit id never moves | [The workspace](../deploy/workspace.md#pointing-a-deployment-at-a-workspace) |
 | `INTERBOX_WORKSPACE_GIT_KEY` | none | the credential for a private remote: a token for `https://`, a PEM or base64 PEM private key for SSH | [The workspace](../deploy/workspace.md#the-credential) |
 | `INTERBOX_WORKSPACE_GIT_KEY_PATH` | none | the same credential, read from a file; the inline variable wins when both are set | [The workspace](../deploy/workspace.md#the-credential) |
 | `INTERBOX_WORKSPACE_SSH_KNOWN_HOSTS` | none | inline `known_hosts` lines for an SSH remote, added to the image's built-in host keys | [The workspace](../deploy/workspace.md#the-credential) |

@@ -21,15 +21,23 @@ people looking at the workspace.
 
 ```sh
 INTERBOX_WORKSPACE_GIT_URL=git@github.com:acme/interbox-workspace.git
-INTERBOX_WORKSPACE_GIT_REF=main          # branch or tag to run (default: main)
+INTERBOX_WORKSPACE_GIT_REF=main          # branch, tag or commit to run (default: main)
 INTERBOX_WORKSPACE_GIT_KEY=              # the credential for a private workspace
 INTERBOX_WORKSPACE_POLL_MS=30000         # how often to look for changes; 0 disables
 ```
 
-The ref names a branch or a tag. If a branch and a tag share the name, the
-branch wins. Move a tag on the remote, forward or back, and its new commit runs
+The ref names a branch, a tag or a commit. If a branch and a tag share the
+name, the branch wins. Move a tag on the remote, forward or back, and its new commit runs
 after the next [update](#how-an-update-reaches-the-replicas). Commits made in
 the workspace service's clone still hold it; see [Held updates](#held-updates).
+
+A full commit id pins the deployment to that commit: nothing pushed to the
+remote moves it, and a new commit runs only when the variable changes. The
+pin also wins over a branch chosen in the dashboard before, and the dashboard
+refuses to choose another one. The remote must serve the commit by its id, as
+GitHub does for a commit some branch or tag reaches. An abbreviated id is read
+as a branch name. Push to git has no branch to land on, so it needs
+`INTERBOX_CONCEPT_MAP_PUSH_BASE`.
 
 Give the workspace service and the replicas the same settings. Only the
 workspace service contacts the repository, so the credential below is used
